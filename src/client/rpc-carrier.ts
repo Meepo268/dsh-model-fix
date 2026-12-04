@@ -36,7 +36,7 @@ export interface RpcCarrier {
     /** 刷新上游声明：清掉声明缓存重抓一次，再按既有闸门补填；返回 `{ providers, models, changed, throttled }`。
      * 等待上限比常规写回端点宽——它要真的打一轮网关端点 */
     refreshDeclarations: () => Promise<ConnectionRpcResult<unknown>>
-    /** 一键上线：把待上线的对话模型写进模型列表并补参数；返回 { added, remaining } */
+    /** 一键上线：把待上线的对话模型写进模型列表并补参数；空选 = 整批忽略。返回 { added, ignored } */
     adoptModels: (picked: readonly { provider: string; model: string }[]) => Promise<ConnectionRpcResult<unknown>>
     /** 验证模型：走进度流端点，对每个勾选模型发一次不带推理级别的最小请求，逐条回调实时进度；整轮跑完回汇总，被中止（停止 / 关窗 / 断连）回 undefined，没能开跑或中途异常则抛错 */
     verifyModels: (

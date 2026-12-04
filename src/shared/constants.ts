@@ -55,7 +55,7 @@ export const ENDPOINT_SET_SOURCE = 'setSource'
 export const ENDPOINT_REFRESH_DECLARATIONS = 'refreshDeclarations'
 /** 「拉取目录」的 endpoint 名：抓的是 models.dev 的目录数据本身（不是网关声明），再按既有闸门补填 */
 export const ENDPOINT_FETCH_CATALOG = 'fetchCatalog'
-/** 「一键上线」的 endpoint 名：把待上线的对话模型写进模型列表，再跑一轮填充补参数 */
+/** 「一键上线」的 endpoint 名：把待上线的对话模型写进模型列表，再跑一轮填充补参数（空选 = 整批忽略） */
 export const ENDPOINT_ADOPT_MODELS = 'adoptModels'
 
 /** 宿主自此版本起自带「未配置密钥的官方提供方自动隐藏」；≥ 此值时本插件的「隐藏官方API」空转 */

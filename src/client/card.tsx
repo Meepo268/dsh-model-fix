@@ -357,18 +357,22 @@ export function Card(props: CardProps) {
             {notice.text}
         </p>
     ) : null
-    // 模型上新：一键上线 / 忽略。两者都写回宿主配置，pending 列表随后由 settings 变更事件自然刷新
-    const onAdoptPending = async (picked: readonly { provider: string; model: string }[]): Promise<void> => {
+    // 模型上新：一键上线 / 忽略。两者都写回宿主配置，pending 列表随后由 settings 变更事件自然刷新。
+    // 「忽略」= 空选提交：adopt 本来就把未勾选的一律记进 known，故不另开端点
+    const runPending = async (picked: readonly { provider: string; model: string }[], done: string): Promise<void> => {
         try {
             const result = await props.adoptModels(picked)
-            setNotice(result.ok ? { text: t('pendingAdopted'), tone: 'success' } : { text: result.error.message, tone: 'error' })
+            setNotice(result.ok ? { text: done, tone: 'success' } : { text: result.error.message, tone: 'error' })
         } catch (error) {
             setNotice({
-                    text: truncateMessage(isWritebackTimeout(error) ? t('writebackTimeout') : errorText(error)),
-                    tone: 'error',
-                })
+                text: truncateMessage(isWritebackTimeout(error) ? t('writebackTimeout') : errorText(error)),
+                tone: 'error',
+            })
         }
     }
+    const onAdoptPending = (picked: readonly { provider: string; model: string }[]): Promise<void> =>
+        runPending(picked, t('pendingAdopted'))
+    const onDismissPending = (): Promise<void> => runPending([], t('pendingDismissed'))
     // 正文（状态行 + 瓦片栅格 + footer）：卡片展开体与插件页正文共用，只换容器
     const body = (
         <>
@@ -377,6 +381,7 @@ export function Card(props: CardProps) {
                 pending={shown.pending}
                 disabled={!canWrite || busy !== null}
                 onAdopt={onAdoptPending}
+                onDismiss={onDismissPending}
             />
             {!ready ? <p className="dsh-mf-line" role="status">{t('loading')}</p> : null}
             {ready && !snap.writable ? <p className="dsh-mf-line dsh-mf-warn" role="status">{t('readOnly')}</p> : null}

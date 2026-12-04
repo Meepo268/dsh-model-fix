@@ -151,7 +151,7 @@ async function handleRestoreModels(ctx: Context): Promise<ConnectionRpcResult<un
     }
 }
 
-/** 一键上线：把 `pending` 里的对话模型写进模型列表，再跑一轮填充补参数（守卫已开即拒） */
+/** 一键上线：把 `pending` 里勾选的对话模型写进模型列表，再跑一轮填充补参数；空选 = 整批忽略（守卫已开即拒） */
 async function handleAdoptModels(ctx: Context, payload: unknown): Promise<ConnectionRpcResult<unknown>> {
     if (isIgnoreAll()) return writeInProgress()
     startIgnoreAll()
@@ -159,7 +159,7 @@ async function handleAdoptModels(ctx: Context, payload: unknown): Promise<Connec
         const parsed = parseAdopt(payload)
         if (!parsed) return { ok: false, error: { code: 'model-fix/adopt-models-invalid', message: '一键上线载荷非法', details: {} } }
         const result = await adoptPending(ctx, parsed)
-        logLine(`${PLUGIN_NAME}: 一键上线 ${result.added.length} 个模型`)
+        logLine(`${PLUGIN_NAME}: 待上线处理：上线 ${result.added.length} 个，忽略 ${result.ignored.length} 个`)
         return { ok: true, value: result }
     } catch (error) {
         logLine(`${PLUGIN_NAME}: 一键上线失败：${errorText(error)}`)

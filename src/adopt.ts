@@ -1,4 +1,5 @@
 /** 模型上新：把勾选的「待上线」追加进模型列表，未勾选的一律记进 `known`（等价于逐个「忽略」）。
+ *  空选提交 = 整批忽略（提示条上的「忽略」键），此时只清 pending、不碰模型列表。
  *  写回形状要点：宿主的 `providers[p].models` 是**数组**（元素 `{ id, name, … }`），
  *  既不能按 id 拼深路径（会被当数组下标：`Config array index "cn:x" is out of range`），
  *  也不能整对象覆盖（`expected array but got [object Object]`）。只能读出数组、追加、整数组写回。 */
