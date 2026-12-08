@@ -8,20 +8,23 @@ on:
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init .
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth 1 origin "refs/tags/${GITHUB_REF_NAME}"
+          git checkout --detach FETCH_HEAD
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: '11'
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          cache: 'pnpm'
+        run: |
+          node --version
+          npm install --global pnpm@11
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -33,22 +36,13 @@ jobs:
           pnpm test
           pnpm pack:release
 
-      - name: Inspect tarball contents
-        run: tar -tzf dist/*.tgz | head -50
-
-      - name: Prepare release notes
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           NOTES="release_notes/${GITHUB_REF_NAME}.md"
           if [ -f "$NOTES" ]; then
-            cp "$NOTES" release-notes.md
+            gh release create "$GITHUB_REF_NAME" dist/*.tgz --title "$GITHUB_REF_NAME" --notes-file "$NOTES"
           else
-            touch release-notes.md
+            gh release create "$GITHUB_REF_NAME" dist/*.tgz --title "$GITHUB_REF_NAME" --generate-notes
           fi
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          body_path: release-notes.md
-          files: dist/*.tgz
-          generate_release_notes: true
-          make_latest: true
