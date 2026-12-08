@@ -2,16 +2,16 @@
 
 契约基线 devDep `0.1.7-rc.2`（差异见 `drift.md`）。
 
-## `agent/request`：子智能体路由改写
+## 子智能体路由：`agent/request` 与 `agent.model.select()`
 
-- 瀑布（`DSH/packages/core/agent/src/runtime-types.ts`）：`'agent/request'(this: Scoped<Agent>, payload: { agent; turn; step; signal }, next)`；派发器把 `payload.agent` 覆盖为运行期 Agent。
-- 种子配置被 `deepFreeze(structuredClone(...))`（`DSH/packages/core/agent-loop/src/agent.ts` 的 `prepareRequest`）⇒ **中间件只能返回新对象**；`next()` 返回的是本次请求实际生效的 `LlmCallConfig`。
-- 本仓 `{ prepend: true }` 钉最外层：`handler` 内 `await next()` 拿种子配置（未被更内层钩子改写）再决定覆盖。
-- 全局覆盖靠 scope 过滤器（`scopeOf(ctx) === undefined` 全局收事件）⇒ 插件根 ctx 单个监听覆盖全部 Agent。`ctx.on` 的 `prepend` 选项：钩子表全局一张按注册先后排（outermost-first）⇒ HMR 重载后仍钉最外层。
-- `agents` 服务（`DSH/packages/core/agent/src/index.ts`）：`get(id)` 返回**富面 Agent**（含 `options / session / ctx`）——`@deepseek-ai/dsh-agent/types` 子路径只导出精简 `{ id }`，必须包根导入。**本仓不引该包**（包根类型顶掉浏览器半 `ctx.sessions`，见 `imports.md`），在 `src/subagent.ts` 复制只读的 `session.header` / `requestHeader()` / `options`，经子 fiber 注入。
-- 会话头与请求头（`DSH/packages/core/session/src/{types,index}.ts`）：`SessionHeader{ parentSession?; origin?: 'subagent' }`；`requestHeader(): EpochHeader{ config; adapterDefaults?; tools?; system? } | undefined`——**只反映父已发过的请求**（请求真正被准备时才写）。`adapterDefaults?.reasoningEffort === true` 表示档位是适配器默认值、本仓视为「未选」。
-- 父会话待生效选择：服务名 `sessionProjections`，`stateOf(session, 'modelSelection')` 未注册键返回 undefined。`pending` 即「父下一次请求该用的路由」：UI 每次选择落 `model/selection` 事件置位，匹配请求头落库后清空。本仓不引该包类型，只在 `src/subagent.ts` 本地声明返回面。
-- 「允许 Agent 为子智能体选择模型」（服务名 `subagentModelSelection`）：`current()` 在 `enabled && allowedModels.length === 0` 时抛错 ⇒ 本仓 try/catch 当关闭。三服务（`agents` / `sessionProjections` / `subagentModelSelection`）全就绪才注册监听。
+- **老宿主**：`agent/request` 是路由唯一可写处。瀑布（`DSH/packages/core/agent/src/runtime-types.ts`）：`'agent/request'(this: Scoped<Agent>, payload: { agent; turn; step; signal }, next)`；派发器把 `payload.agent` 覆盖为运行期 Agent。种子配置被 `deepFreeze(structuredClone(...))`（`agent-loop/src/agent.ts` 的 `prepareRequest`）⇒ 中间件只能返回新对象；`next()` 返回本次请求实际生效的 `LlmCallConfig`。本仓 `{ prepend: true }` 钉最外层，`await next()` 后整条覆盖。
+- **新宿主（0.2.3-alpha.2 起）**：`preStep` 在 step 准备时捕获 selection，`prepareRequest` 再改 provider/model/effort 会抛 `agent/request proposed ... after step preparation fixed ...; use agent.model.select() before step preparation`（alpha.4 `agent-loop/src/agent.ts:617-622`）。路由必须走 `agent.model.select()`；`agent/request` 只允许改 `maxTokens` 等 controls。本仓新宿主路径：`agent/created` 兜首步、`agent/pre-step` 每步兜底、`sessionProjections.onChanged` 在父 `model/selection` 落库时更新直接子 Agent；`agent/request` 只合并预算。跟随父档位时再经 `ctx.llm.resolveModelInfo()` 的 `reasoning.efforts[].id` 吸附到子模型最近的档（父 max、子仅 high/xhigh ⇒ xhigh；等距取更高；未声明则省略 effort）。
+- `agent/model.select(selection)`（alpha.2/4 `core/agent/src/model-selection.ts:113-116`）只 append `model/selection`，相等时 no-op；`model.current()` 先读投影 `pending ?? lastUsed`，否则回落 `options`。`agent/created` 在注册后、排队工作释放前串行 await（alpha.4 `AgentFactory`），故 created 里 select 能赶在首步前。
+- **scope 与 prepend**：全局覆盖靠 scope 过滤器（`scopeOf(ctx) === undefined` 全局收事件）⇒ 插件根 ctx 单个监听覆盖全部 Agent。`ctx.on` 的 `prepend` 选项：钩子表全局一张按注册先后排（outermost-first）⇒ HMR 重载后仍钉最外层。
+- `agents` 服务（`DSH/packages/core/agent/src/index.ts`）：`get(id)` 返回**富面 Agent**（含 `options / session / model / ctx`）；`list()` 返回全部 Agent（alpha.2/4 均有）。`@deepseek-ai/dsh-agent/types` 子路径只导出精简 `{ id }`，必须包根导入。**本仓不引该包**（包根类型顶掉浏览器半 `ctx.sessions`，见 `imports.md`），在 `src/subagent.ts` 复制只读的 `session.header` / `requestHeader()` / `options` / `model`，经子 fiber 注入。
+- 会话头与请求头（`DSH/packages/core/session/src/{types,index}.ts`）：`SessionHeader{ id; parentSession?; origin?: 'subagent' }`；`requestHeader(): EpochHeader{ config; adapterDefaults?; tools?; system? } | undefined`——只反映父已发过的请求。`adapterDefaults?.reasoningEffort === true` 表示档位是适配器默认值、本仓视为「未选」。
+- 父会话待生效选择：服务名 `sessionProjections`，`stateOf(session, 'modelSelection')` 未注册键返回 undefined。`pending` 即「父下一次请求该用的路由」：UI 每次选择落 `model/selection` 事件置位，匹配请求头落库后清空。`onChanged(listener)` 按每个变化的投影单元回调 `(session, key, value, seq)`，用于新宿主即时更新子 Agent。本仓不引该包类型，只在 `src/subagent.ts` 本地声明返回面。
+- 「允许 Agent 为子智能体选择模型」（服务名 `subagentModelSelection`）：alpha.2/4 只有 `allowedRoutes()`——返回数组=开启、`undefined`=关闭、`enabled && allowedModels.length === 0` 抛 `INVALID_MODEL_SELECTION_SETTINGS`；alpha.4 另有 `defaultRoute()`。老宿主只有 `current()`。本仓按 `allowedRoutes` 是否存在分派，空授权表抛错按开启处理。四服务（`agents` / `sessionProjections` / `subagentModelSelection` / `llm`）全就绪才注册监听。
 - 死路备忘：改宿主 `subagentModelSelection` schema（strict 对象）；拦截 `llm/stream` 瀑布（绕过授权校验且与 session log 请求头失步）；`Config.agentOptions`（第三方拿不到别的 fiber 的 config 引用）；给 fork 子智能体开路由选择（宿主刻意不给：路由变更丢失继承前缀的 KV-Cache 复用）。
 
 ## 档位自调：四个服务

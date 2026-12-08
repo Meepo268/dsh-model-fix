@@ -1,4 +1,4 @@
-// subagent.ts 纯逻辑测试：agent/request 注入的跟随父路由（待生效选择优先，请求头回落）、父档位可得不与异常兜底
+// subagent.ts 纯逻辑测试：老宿主 agent/request 整条路由覆盖；新宿主 agent.model.select() 跟随与 agent/request 只合并预算
 import type { Context } from '@deepseek-ai/cordis'
 import type { LlmCallConfig, LlmCallConfigAdapterDefaults, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -6,59 +6,88 @@ import { check, stable } from '@test/helper'
 import { installSubagentFollowParent } from '@/subagent'
 import { setConfigSource } from '@/config'
 import { DEFAULT_CONFIG } from '@/shared/config-schema'
+import { EFFORT_LEVELS } from '@/shared/constants'
 import type { PluginConfig, UserExperienceRules } from '@/shared/types'
 
 /** 最小 Agent 桩类型——与 `src/subagent.ts` 里那份契约复制同形。不引宿主 `@deepseek-ai/dsh-agent` 包根类型：它会把 `@deepseek-ai/dsh-session` 包根类型拉进整个 typecheck 程序，顶掉浏览器半 `ctx.sessions` 的 `ISessions` 增补（详见 `docs/host/`） */
 interface Agent {
     readonly session: {
-        readonly header: { readonly origin?: string; readonly parentSession?: SessionId }
+        readonly header: { readonly id?: SessionId; readonly origin?: string; readonly parentSession?: SessionId }
         requestHeader(): { readonly config: LlmCallConfig; readonly adapterDefaults?: LlmCallConfigAdapterDefaults } | undefined
     }
     readonly options: { readonly provider?: string; readonly model?: string; readonly reasoningEffort?: ReasoningEffortId; readonly maxTokens?: number }
+    readonly model?: {
+        current(): Readonly<ModelChoice> | undefined
+        select(selection: Readonly<ModelChoice>): void
+    }
+}
+
+/** 宿主 `ModelSelection` 的只读面 */
+interface ModelChoice {
+    readonly provider: string
+    readonly model: string
+    readonly reasoningEffort?: ReasoningEffortId
+}
+
+/** 宿主 LLM 服务的档位解析桩 */
+type LlmStub = {
+    resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<{
+        readonly reasoning?: { readonly efforts: readonly { readonly id: ReasoningEffortId }[] }
+    }>
 }
 
 /** 瀑布监听签名（与宿主 `agent/request` 一致） */
 type RequestListener = (payload: { agent: Agent }, next: () => Promise<LlmCallConfig>) => Promise<LlmCallConfig>
 
-/** 最小 Agent 桩：中间件只读 `session.header`（origin / parentSession）、`session.requestHeader()` 与 `options` */
+/** 最小 Agent 桩：中间件读 `session.header`（id / origin / parentSession）、`session.requestHeader()`、`options` 与新宿主 `model` 面 */
 function makeAgent(init: {
+    id?: string
     origin?: string
     parentSession?: string
     options?: { provider: string; model: string; reasoningEffort?: string; maxTokens?: number }
     header?: unknown
+    model?: Agent['model']
 }): Agent {
     return {
         session: {
-            header: { origin: init.origin, parentSession: init.parentSession },
+            header: { id: init.id, origin: init.origin, parentSession: init.parentSession },
             requestHeader: () => init.header,
         },
         options: init.options ?? { provider: 'p', model: 'm' },
+        model: init.model,
     } as unknown as Agent
 }
 
-/** 最小 ctx 桩：支持 `inject` 子 fiber（deps 全就绪才激活回调，缺席则静默不激活） */
+/** 最小 ctx 桩：支持 `inject` 子 fiber（deps 全就绪才激活回调，缺席则静默不激活）、任意事件监听与 effect */
 function makeCtx(init: {
     selection?: SelectionStub
     parentOf?: (id: string) => Agent | undefined
+    list?: readonly Agent[]
     projections?: ProjectionStub
+    llm?: LlmStub
     getThrows?: boolean
 }) {
     const warns: string[] = []
-    let listener: RequestListener | undefined
+    const listeners = new Map<string, (...args: never[]) => unknown>()
     let options: unknown
     const get = (name: string) => {
         if (init.getThrows === true) throw new Error('服务不可用')
         if (name === 'subagentModelSelection') return init.selection ?? { current: () => ({ enabled: false }) }
-        if (name === 'agents') return { get: (id: string) => init.parentOf?.(id) }
+        if (name === 'agents') return { get: (id: string) => init.parentOf?.(id), list: () => init.list ?? [] }
         if (name === 'sessionProjections') return init.projections ?? { stateOf: () => undefined }
+        if (name === 'llm') {
+            return init.llm ?? {
+                resolveModelInfo: async () => ({
+                    reasoning: { efforts: EFFORT_LEVELS.map(id => ({ id: id as ReasoningEffortId })) },
+                }),
+            }
+        }
         return undefined
     }
     const ctx = {
-        on(name: string, fn: RequestListener, opts?: unknown) {
-            if (name === 'agent/request') {
-                listener = fn
-                options = opts
-            }
+        on(name: string, fn: (...args: never[]) => unknown, opts?: unknown) {
+            listeners.set(name, fn)
+            if (name === 'agent/request') options = opts
             return () => {}
         },
         inject(deps: readonly string[], callback: (child: Context) => void) {
@@ -69,6 +98,10 @@ function makeCtx(init: {
             }
             return () => {}
         },
+        effect(fn: () => (() => void) | undefined) {
+            const off = fn()
+            return () => { off?.() }
+        },
         get,
         logger: { info() {}, warn(msg: string) { warns.push(msg) }, error() {} },
     }
@@ -76,15 +109,15 @@ function makeCtx(init: {
         ctx: ctx as unknown as Context,
         warns,
         /** 取注册到的瀑布监听（未注册即 undefined，注册面本身的断言用） */
-        listenerOf: () => listener,
+        listenerOf: (name = 'agent/request') => listeners.get(name) as RequestListener | undefined,
+        /** 取任意事件监听（新宿主的 created / pre-step / request） */
+        eventOf: (name: string) => listeners.get(name),
         optionsOf: () => options,
     }
 }
 
-/** 宿主「允许 Agent 为子智能体选择模型」服务桩 */
-interface SelectionStub {
-    current(): { enabled: boolean }
-}
+/** 宿主「允许 Agent 为子智能体选择模型」服务桩：老宿主只有 `current`，新宿主只有 `allowedRoutes` */
+type SelectionStub = { current(): { enabled: boolean } } | { allowedRoutes(): readonly unknown[] | undefined }
 
 /** 宿主 `modelSelection` 投影的待生效选择（用户在 UI 换模型/换档位后、尚未被请求消费的那份） */
 interface PendingSelection {
@@ -93,9 +126,10 @@ interface PendingSelection {
     readonly reasoningEffort?: string
 }
 
-/** 宿主会话投影服务桩（只实现中间件消费的 `stateOf`） */
+/** 宿主会话投影服务桩（`stateOf` 读待生效选择；`onChanged` 听路由变化，可选） */
 interface ProjectionStub {
     stateOf(session: Agent['session'], key: 'modelSelection'): { readonly pending: PendingSelection | null } | undefined
+    onChanged?(listener: (session: Agent['session'], key: string) => void): () => void
 }
 
 /** 投影服务桩：`pending` 传 undefined 表示该键未注册投影 */
@@ -111,6 +145,7 @@ interface RunInit {
     selection?: SelectionStub
     parentOf?: (id: string) => Agent | undefined
     projections?: ProjectionStub
+    llm?: LlmStub
     getThrows?: boolean
 }
 
@@ -125,6 +160,7 @@ async function runOnce(init: RunInit): Promise<{ result: LlmCallConfig; warns: s
         selection: init.selection,
         parentOf: init.parentOf,
         projections: init.projections,
+        llm: init.llm,
         getThrows: init.getThrows,
     })
     installSubagentFollowParent(stub.ctx)
@@ -354,6 +390,141 @@ export async function run(): Promise<void> {
     check('installSubagentFollowParent: 宿主服务不可得 → 子 fiber PENDING 静默（监听不注册，不拖垮子智能体）',
         broken.listener === undefined
         && broken.warns.length === 0)
+
+    // ---------- 新宿主（alpha.2+）：agent.model.select() 跟随，agent/request 只合并预算 ----------
+    const parentChoice: ModelChoice = { provider: 'pi', model: 'parent-model', reasoningEffort: 'high' as ReasoningEffortId }
+    const selected: ModelChoice[] = []
+    const modernParent = makeAgent({
+        id: 'p1',
+        header: { config: { provider: 'pi', model: 'parent-model', reasoningEffort: 'high', maxTokens: 8192 } },
+        model: { current: () => parentChoice, select: () => {} },
+    })
+    const modernChild = makeAgent({
+        id: 'c1',
+        origin: 'subagent',
+        parentSession: 'p1',
+        header: { config: { provider: 'child', model: 'child-model' } },
+        model: { current: () => undefined, select: (choice) => { selected.push(choice) } },
+    })
+    let changed: ((session: Agent['session'], key: string) => void) | undefined
+    const modernProjections: ProjectionStub = {
+        stateOf: () => undefined,
+        onChanged(listener) { changed = listener; return () => {} },
+    }
+    const modern = makeCtx({
+        selection: { allowedRoutes: () => undefined },
+        parentOf: id => id === 'p1' ? modernParent : undefined,
+        list: [modernParent, modernChild],
+        projections: modernProjections,
+    })
+    installSubagentFollowParent(modern.ctx)
+    const created = modern.eventOf('agent/created') as ((payload: { agent: Agent }) => Promise<void>) | undefined
+    await created?.({ agent: modernChild })
+    check('新宿主 agent/created: 子 Agent 首步选择改为父 current()（档位照父的来）',
+        selected.length === 1
+        && stable(selected[0]) === stable(parentChoice))
+
+    // 父 max、子只声明 high/xhigh：吸附到最近的 xhigh，而不是原样复制 max
+    const snapped: ModelChoice[] = []
+    const maxParent = makeAgent({
+        id: 'p1',
+        header: { config: { provider: 'pi', model: 'snap-parent', reasoningEffort: 'max' as ReasoningEffortId } },
+        model: {
+            current: () => ({ provider: 'pi', model: 'snap-parent', reasoningEffort: 'max' as ReasoningEffortId }),
+            select: () => {},
+        },
+    })
+    const snapChild = makeAgent({
+        id: 'c2',
+        origin: 'subagent',
+        parentSession: 'p1',
+        header: { config: { provider: 'child', model: 'child-model' } },
+        model: { current: () => undefined, select: choice => { snapped.push(choice) } },
+    })
+    const snapCtx = makeCtx({
+        selection: { allowedRoutes: () => undefined },
+        parentOf: id => id === 'p1' ? maxParent : undefined,
+        list: [maxParent, snapChild],
+        projections: { stateOf: () => undefined },
+        llm: {
+            resolveModelInfo: async () => ({
+                reasoning: { efforts: [{ id: 'high' as ReasoningEffortId }, { id: 'xhigh' as ReasoningEffortId }] },
+            }),
+        },
+    })
+    installSubagentFollowParent(snapCtx.ctx)
+    await (snapCtx.eventOf('agent/created') as (payload: { agent: Agent }) => Promise<void>)({ agent: snapChild })
+    check('新宿主档位吸附: 父 max、子只支持 high/xhigh → 取最近的 xhigh',
+        snapped.length === 1
+        && stable(snapped[0]) === stable({ provider: 'pi', model: 'snap-parent', reasoningEffort: 'xhigh' }))
+
+    // 子模型没有声明 reasoning：省略 effort，让适配器用默认档，而不是写一个不存在的档
+    const noEffort: ModelChoice[] = []
+    const plainParent = makeAgent({
+        id: 'p2',
+        header: { config: { provider: 'pi', model: 'plain-parent', reasoningEffort: 'max' as ReasoningEffortId } },
+        model: {
+            current: () => ({ provider: 'pi', model: 'plain-parent', reasoningEffort: 'max' as ReasoningEffortId }),
+            select: () => {},
+        },
+    })
+    const noEffortChild = makeAgent({
+        id: 'c3',
+        origin: 'subagent',
+        parentSession: 'p2',
+        header: { config: { provider: 'child', model: 'child-model' } },
+        model: { current: () => undefined, select: choice => { noEffort.push(choice) } },
+    })
+    const noEffortCtx = makeCtx({
+        selection: { allowedRoutes: () => undefined },
+        parentOf: id => id === 'p2' ? plainParent : undefined,
+        list: [plainParent, noEffortChild],
+        projections: { stateOf: () => undefined },
+        llm: { resolveModelInfo: async () => ({}) },
+    })
+    installSubagentFollowParent(noEffortCtx.ctx)
+    await (noEffortCtx.eventOf('agent/created') as (payload: { agent: Agent }) => Promise<void>)({ agent: noEffortChild })
+    check('新宿主档位吸附: 子模型未声明 reasoning → 选择里不带 effort',
+        noEffort.length === 1
+        && stable(noEffort[0]) === stable({ provider: 'pi', model: 'plain-parent' }))
+
+    selected.length = 0
+    changed?.(modernParent.session, 'modelSelection')
+    await new Promise(resolve => setTimeout(resolve, 0))
+    check('新宿主 onChanged: 父 model/selection 变化后更新直接子 Agent',
+        selected.length === 1
+        && stable(selected[0]) === stable(parentChoice))
+
+    const request = modern.listenerOf()
+    const budgeted = await request?.({ agent: modernChild }, () => Promise.resolve({ provider: 'child', model: 'child-model', maxTokens: 4096 }))
+    check('新宿主 agent/request: 只合并输出预算，不改 provider/model/effort（4096 + 4096×0.8 = 7372）',
+        stable(budgeted) === stable({ provider: 'child', model: 'child-model', maxTokens: 7372 }))
+
+    // 宿主开着选择时两种新宿主事件都不覆盖
+    selected.length = 0
+    const enabledCtx = makeCtx({
+        selection: { allowedRoutes: () => [] },
+        parentOf: id => id === 'p1' ? modernParent : undefined,
+        list: [modernParent, modernChild],
+        projections: modernProjections,
+    })
+    installSubagentFollowParent(enabledCtx.ctx)
+    await (enabledCtx.eventOf('agent/created') as (payload: { agent: Agent }) => Promise<void>)({ agent: modernChild })
+    check('新宿主 hostSelectionEnabled: allowedRoutes() 有值（官方开启）→ 不覆盖子 Agent 的路由',
+        selected.length === 0)
+
+    // 已开启但授权表为空：allowedRoutes() 抛错按开启处理，仍不覆盖
+    selected.length = 0
+    const throwingModern = makeCtx({
+        selection: { allowedRoutes() { throw new Error('已开启但授权表为空') } },
+        parentOf: id => id === 'p1' ? modernParent : undefined,
+        list: [modernParent, modernChild],
+        projections: modernProjections,
+    })
+    installSubagentFollowParent(throwingModern.ctx)
+    await (throwingModern.eventOf('agent/created') as (payload: { agent: Agent }) => Promise<void>)({ agent: modernChild })
+    check('新宿主 hostSelectionEnabled: allowedRoutes() 因空授权表抛错 → 按开启处理（不覆盖、不拖垮）',
+        selected.length === 0)
 
     // 收尾把配置源放回默认，避免影响其余模块
     setConfigSource(() => DEFAULT_CONFIG)

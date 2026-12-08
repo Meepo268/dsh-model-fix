@@ -43,6 +43,7 @@
 - **`fix` 读 `descriptor.user`（原始用户段）**：避免规范化形态与写入形态不一致反复触发重写；写失败先告警再抛出。
 - **空壳字段判据只有 `stripEmptyFields` 一处**：五条写回路径（`fix` 填充、`reset`、`restore`、`fill` 两次写回、`probe-backup` 回退）统一过它。无空壳返回原引用，调用方以引用相等判「无需重建」。`compat.ts` 的路由级整段 `unset` 不经此函数。
 - **compat「开启即添加、关闭即移除」，与模型参数取向相反**（后者关闭只是不写、存量保留）。只写路由级（模型级优先会与用户取值打架），非目标协议仅残留清理且 provider 无 `api` 字段时跳过。
+- **模型设置页打开期间暂停自动填充**：官方模型卡片打开时钉住 settings revision，插件此时写 `llm-pi-ai` 会让卡片下一次保存报 `settings/conflict`。浏览器半在 `settings.models.footer` 挂一个隐藏 reporter（不受 `showInModels` 支配），按 20 秒心跳持有 60 秒租约；`fix` 在每轮开始与写回前都查租约，命中即返回 0；租约释放后延迟 500 毫秒补跑一轮，给 StrictMode / 路由切换的卸载再挂回留窗口。租约过期兜底，页面崩溃不会永久卡住自动填充。
 
 ## 写回端点
 

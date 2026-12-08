@@ -18,7 +18,9 @@
 ## 子智能体
 
 - 服务名：`subagentModelSelection` / `agents` / `sessionProjections`（经子 fiber 注入，全就绪才注册监听）。
-- 投影键 `'modelSelection'`；`SessionHeader.origin = 'subagent'`。
+- 服务方法：`subagentModelSelection.allowedRoutes()`（新宿主）/ `current()`（老宿主）；`agents.get()` / `list()`；`sessionProjections.stateOf()` / `onChanged()`；`agent.model.current()` / `select()`。
+- 事件名：`agent/request`（老宿主路由改写入口；新宿主只改 `maxTokens`）、`agent/created`、`agent/pre-step`。
+- 投影键 `'modelSelection'`；`SessionHeader.origin = 'subagent'`；`SessionHeader.id` 用于匹配直接子 Agent。
 - 浏览器半读宿主段 `subagent-model-selection-settings` 的 `enabled` 布尔（`src/client/composer.tsx`，段缺席视为未开启）。
 
 ## 档位自调
@@ -31,8 +33,8 @@
 
 - channel `/tikaflow-model-fix`。
 - 流路由（`connection.fetch` exact 路由，须落 `/api` 下）：`VERIFY_STREAM_ROUTE = /api/tikaflow-model-fix/verify`、`PROBE_STREAM_ROUTE = /api/tikaflow-model-fix/probe`；浏览器 `fetch` 用同名的 `*_URL`（`ROUTE.slice(1)` 的文档相对路径）。两条流共用 `src/rpc.ts` 的 `progressStreamFetch`；探测那条入口先查守卫（一轮写两次配置），已开回 409 + 中文文案。
-- endpoint：`forceUpdate` / `resetModels` / `restoreModels` / `reportLocale`，结果信封 `{ ok: true, value: { changed } }`。
-- 本仓错误码（`ConnectionRpcResult` 的 `error.code`）：`model-fix/write-in-progress`、`model-fix/force-update-failed`、`model-fix/reset-models-failed`、`model-fix/restore-models-failed`、`model-fix/unknown-endpoint`。
+- endpoint：`forceUpdate` / `resetModels` / `restoreModels` / `reportLocale` / `modelsEditing`；写回类结果信封 `{ ok: true, value: { changed } }`，租约端点为 `{ ok: true, value: { editing } }`。
+- 本仓错误码（`ConnectionRpcResult` 的 `error.code`）：`model-fix/write-in-progress`、`model-fix/force-update-failed`、`model-fix/reset-models-failed`、`model-fix/restore-models-failed`、`model-fix/models-editing-invalid`、`model-fix/unknown-endpoint`。
 - 宿主错误码：`SETTINGS_CONFLICT`；信封层 `gateway/bad-request`；传输层 `gateway/internal`；`invalid-request`（本仓自复刻的非法 rpcId 哨兵，非宿主常量）。
 
 ## LLM 失败码

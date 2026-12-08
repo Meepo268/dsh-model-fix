@@ -13,6 +13,12 @@
 - **`Pill` 的形态由 `onClick` 是否存在决定**（无则静态 `span`、有则 `button`；无 `:disabled` 规则）⇒ 卡片「恒定展示行」用「不传 `onClick`」表达不可操作态，置灰走本地 `.dsh-mf-pillLocked`。
 - **「经典设置」依赖宿主两件事**：账号包服务缺席则 fiber PENDING、不认领 `settings.launcher`，侧栏底显示外壳自己的回退触发器（本仓复刻的正是它）；以及遮蔽规则（`priority` 升序、最小者渲染；`registrant` = 注册方 fiber 名）。宿主改这两条须复核 `src/client/classic-setting.tsx`。
 - **`settings.models.footer` 的 SlotMap 定义在 `dsh-client-ui-settings-models` 而非 ui-settings**——搜 slot 定义时别只搜后者。
+- **`agent/request` 自 `0.2.3-alpha.2` 起只允许改 controls**：step 准备先固定 `selection`，`agent/request` 改 provider/model/reasoningEffort 会抛 `... use agent.model.select() before step preparation`（alpha.4 `agent-loop/src/agent.ts:617-622`）；路由改写改走 `agent.model.select()`，保留给老宿主的 request 路径按 `allowedRoutes` 是否存在分派。
+- **`subagentModelSelection` 自 `0.2.3-alpha.2` 起只有 `allowedRoutes()`**（alpha.4 另有 `defaultRoute()`），不再有 `current()`；空授权表抛 `INVALID_MODEL_SELECTION_SETTINGS`。本仓已按 `allowedRoutes()` 优先、`current()` 兜底。
+- **`agent/pre-step` 在 alpha.2/3/4 均存在**：`preStep()` 先捕获 `selection` 再发瀑布，故 pre-step 内 `model.select()` 只影响下一步；`agent/created` 在排队工作释放前串行 await，可在首步前 select。
+- **`sessionProjections.onChanged` 在 alpha.2/3/4 均存在**：每个变化的投影单元回调 `(session, key, value, seq)`，可在父 `model/selection` 落库时更新子 Agent。
+- **官方模型卡片按打开时的 settings revision 校验写回**：`ProviderEditor` 把 `namespace.revision` 钉进 `useState`，只有自己的写成功才更新；任何外部写 `llm-pi-ai` 都会让卡片下一次保存回 `conflict`。插件在没有模型页租约时自动填充即触发该冲突；现以 `settings.models.footer` 隐藏 reporter 的 60 秒租约暂停填充，租约协议见 `src/rpc.ts` 的 `ENDPOINT_MODELS_EDITING`。
+- **`ctx.llm.resolveModelInfo()` 的 `reasoning.efforts[].id` 是模型声明档位**（alpha.2/4 同形）：跟随时用它把父档位吸附到子模型最近档；未声明 `reasoning` 时省略 effort。
 
 ## 升级检查清单
 
@@ -43,7 +49,8 @@
 
 ### 子智能体注入面
 
-- `agent/request` 仍可 prepend 且种子仍 `deepFreeze`；未打 scope 标签的 ctx 仍全局收事件；`ctx.agents.get()` 仍返回富面 `Agent`；`session.requestHeader()` 仍只反映父已发过的请求；`sessionProjections.stateOf` 的 `modelSelection` 形状与 pending 语义未变；`subagentModelSelection` 缺席/抛错语义未变。
+- 老宿主：`agent/request` 仍可 prepend 且种子仍 `deepFreeze`；未打 scope 标签的 ctx 仍全局收事件；`ctx.agents.get()` 仍返回富面 `Agent`；`session.requestHeader()` 仍只反映父已发过的请求；`sessionProjections.stateOf` 的 `modelSelection` 形状与 pending 语义未变；`subagentModelSelection` 缺席/抛错语义未变。
+- 新宿主：`agent.model.current()` / `select()` 仍在；`agent/created` 仍在排队工作释放前串行 await；`agent/pre-step` 仍在 `selection` 捕获之后；`sessionProjections.onChanged` 仍存在；`allowedRoutes()` 仍以 `undefined` 表示关闭、空授权表抛错；`agents.list()` 仍可枚举全部 Agent。
 
 ### 档位自调
 

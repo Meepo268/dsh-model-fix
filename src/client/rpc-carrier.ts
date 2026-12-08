@@ -7,7 +7,7 @@ import type { ConnectionRpcResult } from '@deepseek-ai/dsh-client-connection'
 import {
     CATALOG_REFRESH_MS, DECLARATION_REFRESH_MS,
     ENDPOINT_ADOPT_MODELS, ENDPOINT_FETCH_CATALOG,
-    ENDPOINT_FORCE_UPDATE, ENDPOINT_REFRESH_DECLARATIONS, ENDPOINT_REPORT_LOCALE, ENDPOINT_RESET_MODELS,
+    ENDPOINT_FORCE_UPDATE, ENDPOINT_MODELS_EDITING, ENDPOINT_REFRESH_DECLARATIONS, ENDPOINT_REPORT_LOCALE, ENDPOINT_RESET_MODELS,
     ENDPOINT_RESTORE_MODELS, ENDPOINT_SET_SOURCE, ENDPOINT_SOURCES,
     PLUGIN_NS, PROBE_STREAM_URL, VERIFY_STREAM_URL, WRITEBACK_MS,
 } from '@/shared/constants'
@@ -53,8 +53,13 @@ export interface RpcCarrier {
     ) => Promise<VerifySummary | undefined>
 }
 
+/** 模型设置页租约不在卡片调用面里：它只给隐藏 reporter 用，不参与 CardProps 的 extends */
+export interface RpcCarrierWithEditing extends RpcCarrier {
+    setModelsEditing: (token: string, active: boolean) => Promise<ConnectionRpcResult<unknown>>
+}
+
 /** 取一份调用面。`rpc` 是宿主 connection 服务的 client RPC 面（由调用方在子 fiber 内取用后传入） */
-export function makeRpcCarrier(rpc: ClientConnectionRpc): RpcCarrier {
+export function makeRpcCarrier(rpc: ClientConnectionRpc): RpcCarrierWithEditing {
     const channel = `/${PLUGIN_NS}`
     const forceUpdate = () => rpc.call(channel, ENDPOINT_FORCE_UPDATE, {}, AbortSignal.timeout(DECLARATION_REFRESH_MS))
     const fetchCatalog = () => rpc.call(channel, ENDPOINT_FETCH_CATALOG, {}, AbortSignal.timeout(CATALOG_REFRESH_MS))
@@ -62,6 +67,8 @@ export function makeRpcCarrier(rpc: ClientConnectionRpc): RpcCarrier {
     const adoptModels = (picked: readonly { provider: string; model: string }[]) => rpc.call(channel, ENDPOINT_ADOPT_MODELS, { items: picked }, AbortSignal.timeout(WRITEBACK_MS))
     const restoreModels = () => rpc.call(channel, ENDPOINT_RESTORE_MODELS, {}, AbortSignal.timeout(WRITEBACK_MS))
     const reportLocale = (locale: string) => rpc.call(channel, ENDPOINT_REPORT_LOCALE, locale)
+    const setModelsEditing = (token: string, active: boolean) =>
+        rpc.call(channel, ENDPOINT_MODELS_EDITING, { token, active }, AbortSignal.timeout(WRITEBACK_MS))
     const sources = () => rpc.call(channel, ENDPOINT_SOURCES, {}, AbortSignal.timeout(WRITEBACK_MS))
     const setSource = (provider: string, model: string, source: string) =>
         rpc.call(channel, ENDPOINT_SET_SOURCE, { provider, model, source }, AbortSignal.timeout(WRITEBACK_MS))
@@ -127,7 +134,7 @@ export function makeRpcCarrier(rpc: ClientConnectionRpc): RpcCarrier {
         signal: AbortSignal,
     ) => streamSummary(PROBE_STREAM_URL, { models, ...flags }, onFrame, signal)
     return {
-        forceUpdate, fetchCatalog, resetModels, restoreModels, reportLocale, sources, setSource,
+        forceUpdate, fetchCatalog, resetModels, restoreModels, reportLocale, setModelsEditing, sources, setSource,
         adoptModels,
         refreshDeclarations, verifyModels, probeEfforts,
     }

@@ -6,6 +6,7 @@ import { run as runCompat } from '@test/compat.test'
 import { run as runConfig } from '@test/config.test'
 import { run as runEffort } from '@test/effort.test'
 import { run as runEffortName } from '@test/effort-name.test'
+import { run as runEditLock } from '@test/edit-lock.test'
 import { run as runEmpty } from '@test/empty.test'
 import { run as runFix } from '@test/fix.test'
 import { run as runGuard } from '@test/guard.test'
@@ -49,6 +50,8 @@ section('effort.test.ts')
 runEffort()
 section('effort-name.test.ts')
 runEffortName()
+section('edit-lock.test.ts')
+await runEditLock()
 section('empty.test.ts')
 runEmpty()
 section('guard.test.ts')

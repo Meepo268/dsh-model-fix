@@ -20,6 +20,7 @@ import { descriptorOf } from '@/section'
 import { declarationsOf, fetchUpstream, type DeclarationMap, type SnapshotMap } from '@/upstream'
 import { reconcile, type RosterPlan } from '@/roster'
 import { errorText, isSettingsConflict } from '@/shared/errors'
+import { modelsEditingNow } from '@/edit-lock'
 
 /** 指纹字段 -> 配置里的字段开关（上下文窗口与输出上限同受 context 开关管） */
 const RULE_OF = {
@@ -234,6 +235,8 @@ export async function fix(ctx: Context, force = false): Promise<number> {
     let declarations: DeclarationMap | undefined
     let roster: RosterPlan | undefined
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        // 官方模型页开着时先不写：它的卡片钉住了 revision，插件写入会让卡片下一次保存报 conflict
+        if (modelsEditingNow()) return 0
         // 卸载后不再碰 settings（服务已 dispose，访问即抛 inactive context）
         if (!alive(ctx)) return 0
         const descriptor = descriptorOf(ctx, API_NS)
@@ -260,6 +263,8 @@ export async function fix(ctx: Context, force = false): Promise<number> {
             ops.push({ op: 'set', path: ['providers', providerId, 'models'], value: provider.models })
         }
         if (ops.length === 0 && !roster.changed) return 0
+        // 网络抓取期间页面可能才打开：写回前再查一次租约，避免把官方卡片已读的 revision 顶掉
+        if (modelsEditingNow()) return 0
         // 自己这次写回会引发 document-updated：开守卫让事件链短路，否则「写回→再填→再写」会连跑好几轮，
         // 期间宿主一直显示忙碌（供应商卡片按钮变灰、刷新按钮点头几次才回来）
         startIgnoreAll()

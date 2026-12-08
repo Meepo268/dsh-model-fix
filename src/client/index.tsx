@@ -70,7 +70,7 @@ function boot(
     // scope 的 form 订阅释放挂入本 fiber
     ctx.effect(() => () => { scope.dispose(); providersScope.dispose(); hostModelScope.dispose() }, `${name}: scope disposal`)
     // 浏览器半调 Node 半的全部出口（三个写回端点 + 参数来源二端点 + 刷新上游声明 + 拉取目录 + 两条诊断链的读流）见 rpc-carrier.ts
-    const { forceUpdate, fetchCatalog, resetModels, restoreModels, sources, setSource, refreshDeclarations, verifyModels, probeEfforts, adoptModels } =
+    const { forceUpdate, fetchCatalog, resetModels, restoreModels, sources, setSource, refreshDeclarations, verifyModels, probeEfforts, adoptModels, setModelsEditing } =
         makeRpcCarrier(rpc)
     // 共用的卡片入参：载体与 scope 逐席相同
     const cardProps = {
@@ -102,7 +102,7 @@ function boot(
         locale: CARD_NS,
     }, (props) => <Card {...props} defaultOpen {...cardProps} />))
     // 三个 slot 上四个部件的挂载与卸载编排：受「UI 与行为」组支配，开=挂载、关=撤销条目（真卸载）
-    applySlotVisibility(ctx, scope, cardProps, { scope, hostModelScope, providersScope })
+    applySlotVisibility(ctx, scope, cardProps, { scope, hostModelScope, providersScope }, setModelsEditing)
 
     // 每模型推理级别记忆的运行时监听见 memory-listener.ts
     applyEffortMemoryListener(ctx, scope)

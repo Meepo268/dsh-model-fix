@@ -20,7 +20,7 @@ type ChipState = 'muted' | 'off' | 'on' | 'fail'
 /** 宿主 subagent-model-selection-settings 段名（字面量与 host-api.md 登记一致） */
 export const HOST_MODEL_SELECTION_NS = 'subagent-model-selection-settings'
 
-/** decode：只读 enabled 一个布尔值。段读不到（CLI/TUI 组合、或宿主未装配那段）、非对象、enabled 不是 true → 一律视为「未开启」。不碰 allowedModels 与 current()——不在浏览器半复刻宿主那段「enabled + 空授权表抛错」的逻辑（Node 半 `src/subagent.ts` 里有 try/catch 兜底） */
+/** decode：只读 enabled 一个布尔值。段读不到（CLI/TUI 组合、或宿主未装配那段）、非对象、enabled 不是 true → 一律视为「未开启」。不碰 allowedModels 与宿主选择判定——不在浏览器半复刻「enabled + 空授权表抛错」的逻辑（Node 半 `src/subagent.ts` 按 allowedRoutes()/current() 分派并兜底） */
 export function decodeHostModelSelection(raw: unknown): HostModelSelectionView {
     return { enabled: raw !== null && typeof raw === 'object' && (raw as { enabled?: unknown }).enabled === true }
 }

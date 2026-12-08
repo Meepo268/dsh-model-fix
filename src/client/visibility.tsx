@@ -12,6 +12,7 @@ import { ComposerEntry, FollowLamp, type ComposerProps } from '@/client/composer
 import { NewModelsChip } from '@/client/new-models-chip'
 import { Card, type CardProps } from '@/client/card'
 import { SourceSeat } from '@/client/source-seat'
+import { ModelsEditingReporter } from '@/client/models-editing'
 
 /** 提供方条目里的提供方 id：`llm-pi-ai` 的 user 段是 `{ providers: [{ provider, models, … }] }` 的数组；
  * 段值在宿主侧是 `unknown`，故先做一次形状检查再取 */
@@ -57,6 +58,7 @@ export function applySlotVisibility(
     scope: DecodedScope<Flags>,
     shared: SharedCardProps,
     composerProps: Omit<ComposerProps, 'cardProps'>,
+    setModelsEditing: (token: string, active: boolean) => Promise<unknown>,
 ): void {
     const t = ctx.locale.bind(CARD_NS)
     const card = { ...shared, scope, providersScope: composerProps.providersScope }
@@ -64,6 +66,18 @@ export function applySlotVisibility(
     const mounted = new Map<string, (() => void) | undefined>()
 
     const parts: readonly Part[] = [
+        {
+            // 隐藏条目：只上报“模型设置页打开中”，与 showInModels 无关——卡片被关掉时自动填充仍可能写回
+            slot: 'settings.models.footer',
+            key: 'modelsEditing',
+            flag: undefined,
+            mount: () => ctx.slots.register({
+                name: 'settings.models.footer',
+                id: `${MODEL_FIX_NS}-editing`,
+                order: FOOTER_ORDER,
+                locale: CARD_NS,
+            }, () => <ModelsEditingReporter setModelsEditing={setModelsEditing} />),
+        },
         {
             slot: 'settings.models.footer',
             key: 'modelsFooter',

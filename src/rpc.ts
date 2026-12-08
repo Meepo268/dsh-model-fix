@@ -12,7 +12,7 @@ import type { WebServer } from '@deepseek-ai/dsh-host-webserver'
 import type { SettingsPathOp } from '@deepseek-ai/dsh-settings'
 import {
     API_NS, DECLARATION_REFRESH_THROTTLE_MS, ENDPOINT_ADOPT_MODELS, ENDPOINT_FETCH_CATALOG, ENDPOINT_FORCE_UPDATE,
-    ENDPOINT_REFRESH_DECLARATIONS,
+    ENDPOINT_MODELS_EDITING, ENDPOINT_REFRESH_DECLARATIONS,
     ENDPOINT_REPORT_LOCALE, FORCE_COOLDOWN_MS,
     ENDPOINT_RESET_MODELS, ENDPOINT_RESTORE_MODELS,
     ENDPOINT_SET_SOURCE, ENDPOINT_SOURCES,
@@ -29,6 +29,7 @@ import { adoptPending, type PendingRef } from '@/adopt'
 import { fix, lastFixReport } from '@/fix'
 import { reportLocale } from '@/effort-name'
 import { endIgnoreAll, isIgnoreAll, startIgnoreAll } from '@/guard'
+import { modelsEditingNow, touchModelsEditing } from '@/edit-lock'
 import { queueTask } from '@/host'
 import { probeAndFill } from '@/probe'
 import { resetModels } from '@/reset'
@@ -183,6 +184,30 @@ function parseAdopt(payload: unknown): PendingRef[] | undefined {
         picked.push({ provider, model })
     }
     return picked
+}
+
+/** 模型设置页租约：打开/心跳时占住，关闭时释放；释放后补跑一轮因租约跳过的填充。
+ * 延迟半秒再跑，给 React StrictMode / 路由切换的「卸载后又挂回」留出续租窗口 */
+function handleModelsEditing(ctx: Context, payload: unknown): ConnectionRpcResult<unknown> {
+    if (typeof payload !== 'object' || payload === null) return modelsEditingInvalid()
+    const { token, active } = payload as { token?: unknown; active?: unknown }
+    if (typeof token !== 'string' || token === '' || typeof active !== 'boolean') return modelsEditingInvalid()
+    const wasEditing = modelsEditingNow()
+    const editing = touchModelsEditing(token, active)
+    if (wasEditing && !editing) {
+        setTimeout(() => {
+            if (modelsEditingNow()) return
+            void fix(ctx).catch((error: unknown) => {
+                logLine(`${PLUGIN_NAME}: 模型设置页关闭后补填失败：${errorText(error)}`)
+            })
+        }, 500)
+    }
+    return { ok: true, value: { editing } }
+}
+
+/** 租约载荷非法 */
+function modelsEditingInvalid(): ConnectionRpcResult<unknown> {
+    return { ok: false, error: { code: 'model-fix/models-editing-invalid', message: '模型设置页租约载荷非法', details: {} } }
 }
 
 /** 浏览器半启动时上报探测语言：Node 侧没有 locale 服务，见 effort-name.ts 的语言解析 */
@@ -382,6 +407,7 @@ export function installRpc(ctx: Context): void {
                     case ENDPOINT_SET_SOURCE: return handleSetSource(ctx, payload)
                     case ENDPOINT_REFRESH_DECLARATIONS: return handleRefreshDeclarations(ctx)
             case ENDPOINT_ADOPT_MODELS: return handleAdoptModels(ctx, payload)
+        case ENDPOINT_MODELS_EDITING: return handleModelsEditing(ctx, payload)
 
                     default:
                         return { ok: false, error: { code: 'model-fix/unknown-endpoint', message: `未知端点：${endpoint}`, details: {} } }

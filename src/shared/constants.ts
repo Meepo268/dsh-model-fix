@@ -57,6 +57,8 @@ export const ENDPOINT_REFRESH_DECLARATIONS = 'refreshDeclarations'
 export const ENDPOINT_FETCH_CATALOG = 'fetchCatalog'
 /** 「一键上线」的 endpoint 名：把待上线的对话模型写进模型列表，再跑一轮填充补参数（空选 = 整批忽略） */
 export const ENDPOINT_ADOPT_MODELS = 'adoptModels'
+/** 模型设置页租约：页面打开期间暂停自动填充，避开官方卡片按 revision 校验写回时的冲突 */
+export const ENDPOINT_MODELS_EDITING = 'modelsEditing'
 
 /** 宿主自此版本起自带「未配置密钥的官方提供方自动隐藏」；≥ 此值时本插件的「隐藏官方API」空转 */
 export const HOST_AUTO_HIDE_SINCE = '0.2.1-alpha.2'
