@@ -169,3 +169,20 @@ export interface PluginConfigSnapshot {
 
 /** 命名空间下的整段配置：version-N -> 对应版本的配置快照（保留低版本历史与更高新版本，便于无损回退） */
 export type VersionedSection = Record<string, unknown>
+
+/** 官方 allowed route 的只读目录项：模型声明的档位与默认档 */
+export interface SubagentEffortRoute {
+    provider: string
+    model: string
+    efforts: string[]
+    defaultEffort?: string
+}
+
+/** 子智能体档位映射目录：官方授权状态 + 每条 route 的档位 + 当前映射 */
+export interface SubagentEffortCatalog {
+    /** 官方「允许 Agent 为子智能体选择模型」是否开启 */
+    enabled: boolean
+    routes: SubagentEffortRoute[]
+    /** provider → model → effort */
+    mapping: Record<string, Record<string, string>>
+}

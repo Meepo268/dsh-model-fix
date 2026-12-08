@@ -69,6 +69,10 @@ const STYLE_TEXT = [
     '.dsh-mf-input:focus{border-color:var(--dsw-alias-state-business-primary,rgb(65,118,230));outline:none}',
     '.dsh-mf-input::placeholder{color:var(--dsw-alias-label-dimmed,#e1e5ee)}',
     '.dsh-mf-input:disabled{opacity:.6;cursor:default}',
+    // 子智能体档位下拉：窄于整行输入框，避免把模型名挤换行
+    '.dsh-mf-select{box-sizing:border-box;min-width:132px;max-width:52%;height:30px;padding:0 8px;border:0.5px solid var(--dsw-alias-border-l4,rgba(0,0,0,.16));border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#0f1115);font:inherit;font-size:13px}',
+    '.dsh-mf-select:focus{border-color:var(--dsw-alias-state-business-primary,rgb(65,118,230));outline:none}',
+    '.dsh-mf-select:disabled{opacity:.6;cursor:default}',
     '.dsh-mf-fieldError{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-state-error-primary,#ec1313)}',
     // 一行一项：状态点在胶囊外（官方 trailing 同为兄弟节点），删除钮 margin-left:auto 贴右
     '.dsh-mf-tagRow{position:relative;display:flex;align-items:center;gap:7px;min-width:0}',

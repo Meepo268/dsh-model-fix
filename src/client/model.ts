@@ -3,7 +3,8 @@
 import type { PluginConfig } from '@/shared/types'
 import { isPlainObject, providersOf } from '@/shared/types'
 import { EFFORT_LEVELS } from '@/shared/constants'
-import { CONFIG_VERSION, DEFAULT_CONFIG, FIELD_KEYS, COMPAT_KEYS, USER_EXPERIENCE_KEYS, BEHAVIOR_KEYS, parseSnapshot, versionKey } from '@/shared/config-schema'
+import { CONFIG_VERSION, DEFAULT_CONFIG, FIELD_KEYS, COMPAT_KEYS, USER_EXPERIENCE_UI_KEYS, BEHAVIOR_KEYS, parseSnapshot, versionKey } from '@/shared/config-schema'
+import type { USER_EXPERIENCE_KEYS } from '@/shared/config-schema'
 
 export const VERSION_KEY = versionKey(CONFIG_VERSION)
 
@@ -14,14 +15,17 @@ export const GROUP_KEYS: Record<Group, readonly RowKey[]> = {
     allowUpdate: FIELD_KEYS,
     compat: COMPAT_KEYS,
     behavior: BEHAVIOR_KEYS,
-    userExperience: USER_EXPERIENCE_KEYS,
+    userExperience: USER_EXPERIENCE_UI_KEYS,
 }
 
-/** 瓦片顺序（含动态集合瓦片「排除提供方」）：自动填充 / 允许更新 / 兼容性 / 排除提供方 / 用户体验 / UI 与行为 */
-export const TILE_ORDER: readonly (Group | 'excludes')[] = ['autoFill', 'allowUpdate', 'compat', 'excludes', 'userExperience', 'behavior']
+/** 瓦片：五个布尔组 + 动态集合（排除提供方）+ 子智能体（跟随开关 + 档位映射，独立于版本快照） */
+export type Tile = Group | 'excludes' | 'subagent'
 
-/** 全部布尔配置组：脏检测遍历用，由 TILE_ORDER 派生（去掉动态集合瓦片），顺序无关紧要 */
-const GROUPS: readonly Group[] = TILE_ORDER.filter((tile): tile is Group => tile !== 'excludes')
+/** 瓦片顺序：自动填充 / 允许更新 / 兼容性 / 排除提供方 / 用户体验 / UI 与行为 / 子智能体 */
+export const TILE_ORDER: readonly Tile[] = ['autoFill', 'allowUpdate', 'compat', 'excludes', 'userExperience', 'behavior', 'subagent']
+
+/** 全部布尔配置组：脏检测遍历用，由 TILE_ORDER 派生（去掉动态集合与独立设置瓦片），顺序无关紧要 */
+const GROUPS: readonly Group[] = TILE_ORDER.filter((tile): tile is Group => tile !== 'excludes' && tile !== 'subagent')
 
 /** 组内行键全集（词典键映射与各组行表的类型） */
 export type RowKey =
@@ -60,7 +64,8 @@ export function masterValue(flags: Flags, group: Group): boolean {
 
 /** 整组同置：把 group 的全部行设为 value，返回新对象（不改入参） */
 export function applyGroup(flags: Flags, group: Group, value: boolean): Flags {
-    const rows: Record<string, boolean> = {}
+    // 保留不在本组 UI 行表里的字段（如已移到「子智能体」瓦片的 followParent），否则总控会把它删掉
+    const rows: Record<string, boolean> = { ...rowsOf(flags, group) }
     for (const key of GROUP_KEYS[group]) rows[key] = value
     return { ...flags, [group]: rows } as Flags
 }
@@ -85,6 +90,8 @@ export function isDirty(draft: Flags, saved: Flags): boolean {
             if (groupValue(draft, group, key) !== groupValue(saved, group, key)) return true
         }
     }
+    // followParent 已从「用户体验」瓦片移到「子智能体」瓦片，仍要参与脏检测与保存
+    if (draft.userExperience.followParent !== saved.userExperience.followParent) return true
     if (draft.debugLog !== saved.debugLog) return true
     return !sameIdList(draft.excludes, saved.excludes)
 }

@@ -3,7 +3,9 @@ import type { LlmCallConfig, LlmCallConfigAdapterDefaults, ReasoningEffortId } f
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { getConfig } from '@/config'
 import { errorText } from '@/shared/errors'
-import { EFFORT_LEVELS, PLUGIN_NAME } from '@/shared/constants'
+import { EFFORT_LEVELS, PLUGIN_NAME, SUBAGENT_EFFORTS_KEY } from '@/shared/constants'
+import { mappedEffort, parseSubagentEffortMap } from '@/shared/effort-map'
+import { ownSection } from '@/section'
 
 /** 子智能体跟随父路由的两种宿主形态：
  * · 新宿主（DSH 0.2.3-alpha.2 起）：`agent/request` 只允许改 controls，路由与档位必须走 `agent.model.select()`；
@@ -120,6 +122,7 @@ function installModernFollow(
         if (agent === undefined) return
         try {
             await syncAgent(agents, projections, selectionService, llm, agent)
+            enforceMappedEffort(ctx, selectionService, agent)
         } catch (error) {
             ctx.logger.warn(`${PLUGIN_NAME}: 子智能体推断失败：${errorText(error)}`)
         }
@@ -130,6 +133,7 @@ function installModernFollow(
         if (agent !== undefined) {
             try {
                 await syncAgent(agents, projections, selectionService, llm, agent)
+                enforceMappedEffort(ctx, selectionService, agent)
             } catch (error) {
                 ctx.logger.warn(`${PLUGIN_NAME}: 子智能体推断失败：${errorText(error)}`)
             }
@@ -209,6 +213,25 @@ async function syncChildren(
         if (child.session.header.parentSession !== parentId) return
         await syncAgent(agents, projections, selectionService, llm, child)
     }))
+}
+
+/** 官方允许 Agent 自选模型时，按用户映射表把「这个模型」的档位强制补上；路由仍由官方/Agent 决定。
+ * 只在映射命中且当前档位不同时 `select`，不碰 provider/model；映射表由设置页直接写自有段。 */
+function enforceMappedEffort(ctx: Context, selectionService: HostSelectionService, agent: SubagentHost): void {
+    if (agent.session.header.origin !== 'subagent') return
+    if (!hostSelectionEnabled(selectionService)) return
+    if (typeof selectionService.allowedRoutes !== 'function') return
+    const model = agent.model
+    if (model === undefined) return
+    const current = model.current()
+    if (current === undefined) return
+    const effort = mappedEffort(parseSubagentEffortMap(ownSection(ctx)?.[SUBAGENT_EFFORTS_KEY]), current.provider, current.model)
+    if (effort === undefined || current.reasoningEffort === effort) return
+    model.select({
+        provider: current.provider,
+        model: current.model,
+        reasoningEffort: effort as ReasoningEffortId,
+    })
 }
 
 /** 宿主已解析的模型声明档位缓存；`null` 表示该模型没有声明 reasoning（明确按“不支持档位”处理） */

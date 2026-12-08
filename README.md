@@ -1,12 +1,8 @@
 # dsh-model-fix
 
-DSH[（DeepSeek Harness）](https://github.com/deepseek-ai/deepseek-harness) 插件：提供更好的模型使用体验，包括但不限于：多种方式填充模型参数、提升模型兼容性、记住推理级别、子智能体实时跟随模型和推理级别、AI 自主调节档位等。
+DSH[（DeepSeekRuntime）](https://github.com/deepseek-ai/deepseek-harness) 插件：个人自用构建，提供模型参数填充、兼容性处理、推理级别记忆、子智能体路由/档位与自主调节档位等能力。
 
-> [!IMPORTANT]
-> 如果觉得好用，请给个星哦~
-> 你的支持是我继续开发的动力！也能让别人更容易找到这个插件。
-
-> 本插件已在 [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 收录，可在 [dsh-market](https://github.com/dsh-market/dsh-market) 中搜索、安装。
+> 本项目仅用于个人自用，不投放插件市场，也不跟随上游仓库同步；安装与更新以本仓库的 Release 为准。
 
 插件截图：
 
@@ -31,6 +27,7 @@ DSH[（DeepSeek Harness）](https://github.com/deepseek-ai/deepseek-harness) 插
 - 新配置的模型也不想自己选推理级别？【默认使用 high】切换模型时，若没有该模型的记忆，且模型提供 `high` 档位，则自动设为 `high`
 - 不想已删除的模型还残留推理级别记忆？【忘记已删除模型】删除模型（或提供方）后其记忆随之清除；关闭后不做任何处理，记忆原样保留
 - 子智能体启动后还想切换模型与推理级别？【跟随父智能体】子智能体的提供方、模型与推理级别实时同步父智能体（**关闭**「允许 Agent 为子智能体选择模型」时生效）
+- 官方「允许 Agent 为子智能体选择模型」开着，但 Agent 经常不传档位、落到 off？【子智能体档位】按「模型 → 档位」表给每个授权模型强制指定思考档位（表里没有的模型仍由 Agent/模型默认决定）
 - 希望 AI 根据任务难度自己选择合适的推理级别？【自主调节档位】AI 可根据任务难度自主调节推理档位
 - 没配官方 API 密钥，模型选择器里却挂着一组用不了的官方模型？【隐藏官方API】官方 API 未配置密钥时不在模型选择器中显示（DSH 较新版本已默认隐藏，无需开启）
 - 推理级别的名字看着别扭？【本地化推理级别】模型选择器里的推理级别按界面语言显示名称
@@ -71,38 +68,32 @@ UI界面还提供了一些额外功能：
 
 > 以下所有安装方式安装的内容、效果完全相同。
 
-### 方式一：通过插件市场安装（推荐）
-
-> `dsh-market` 插件市场会自动处理本地构建审批、校验和冲突等问题。
-
-直接在插件市场搜索我的用户名：`TikaFlow`，找到「dsh-model-fix」插件，即可安装。
-
-### 方式二：通过 tarball 安装（推荐）
+### 方式一：通过 tarball 安装（推荐）
 
 > [!NOTE]
 > 已有用户安装/更新其他包时报 `ERR_PNPM_TARBALL_INTEGRITY`，且指出冲突源为本插件时，按以下方式恢复：
 >
-> **卸载重装**：在「插件」-->「已安装」中卸载本插件，再用方式二的固定版本链接重新安装，装到的即 README 所钉版本。
+> **卸载重装**：在「插件」-->「已安装」中卸载本插件，再用方式一的固定版本链接重新安装，装到的即 README 所钉版本。
 
 在 DSH 中，点击「插件」-->「添加插件」，复制以下链接到输入框，完成安装并立即启用：
 
 ```txt
-https://github.com/Meepo268/dsh-model-fix/releases/download/v0.38.28/dsh-model-fix.tgz
+https://github.com/Meepo268/dsh-model-fix/releases/download/v0.38.30/dsh-model-fix.tgz
 ```
 
 国内直连 `github.com` 常常是「TCP 通了、TLS 被丢包」，宿主内的 pnpm 又不读系统代理，表现为 `HEAD … ETIMEDOUT` 重试三轮后 `fetch failed`。此时把地址原样挂到加速镜像后面即可（插件卡片上「复制安装地址」复制的就是这个形态）：
 
 ```txt
-https://ghfast.top/https://github.com/Meepo268/dsh-model-fix/releases/download/v0.38.28/dsh-model-fix.tgz
+https://ghfast.top/https://github.com/Meepo268/dsh-model-fix/releases/download/v0.38.30/dsh-model-fix.tgz
 ```
 
 或在命令行执行：
 
 ```bash
-dsh plugin --profile web add https://github.com/Meepo268/dsh-model-fix/releases/download/v0.38.28/dsh-model-fix.tgz
+dsh plugin --profile web add https://github.com/Meepo268/dsh-model-fix/releases/download/v0.38.30/dsh-model-fix.tgz
 ```
 
-### 方式三：通过 Git 安装（不推荐）
+### 方式二：通过 Git 安装（不推荐）
 
 > [!WARNING]
 > 仓库里不含构建产物（`lib/` 被 `.gitignore` 排除），发行包也不带构建脚本，所以从 Git 地址安装得不到可用插件：
@@ -114,7 +105,7 @@ dsh plugin --profile web add https://github.com/Meepo268/dsh-model-fix/releases/
 
 ### 安装后自检（约 10 秒）
 
-三种方式装到的文件完全相同，装完请确认插件目录是「干净包」形态 —— 这决定 DSH 能否正常启动：
+两种方式装到的文件完全相同，装完请确认插件目录是「干净包」形态 —— 这决定 DSH 能否正常启动：
 
 ```powershell
 $d = "$env:USERPROFILE\.dsh\profiles\desktop\node_modules\dsh-model-fix"

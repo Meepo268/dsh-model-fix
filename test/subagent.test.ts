@@ -4,6 +4,7 @@ import type { LlmCallConfig, LlmCallConfigAdapterDefaults, ReasoningEffortId } f
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { check, stable } from '@test/helper'
 import { installSubagentFollowParent } from '@/subagent'
+import { PLUGIN_NS, SUBAGENT_EFFORTS_KEY } from '@/shared/constants'
 import { setConfigSource } from '@/config'
 import { DEFAULT_CONFIG } from '@/shared/config-schema'
 import { EFFORT_LEVELS } from '@/shared/constants'
@@ -65,6 +66,7 @@ function makeCtx(init: {
     list?: readonly Agent[]
     projections?: ProjectionStub
     llm?: LlmStub
+    ownSection?: Record<string, unknown>
     getThrows?: boolean
 }) {
     const warns: string[] = []
@@ -103,6 +105,7 @@ function makeCtx(init: {
             return () => { off?.() }
         },
         get,
+        settings: { describe: () => [{ ns: PLUGIN_NS, user: init.ownSection ?? {} }] },
         logger: { info() {}, warn(msg: string) { warns.push(msg) }, error() {} },
     }
     return {
@@ -487,6 +490,36 @@ export async function run(): Promise<void> {
     check('新宿主档位吸附: 子模型未声明 reasoning → 选择里不带 effort',
         noEffort.length === 1
         && stable(noEffort[0]) === stable({ provider: 'pi', model: 'plain-parent' }))
+
+    // 官方开启时按「模型 → 档位」映射强制补 effort：只改档位，不改路由
+    const mappedChoices: ModelChoice[] = []
+    const mapParent = makeAgent({
+        id: 'p3',
+        options: { provider: 'pi', model: 'parent-model' },
+        model: { current: () => ({ provider: 'pi', model: 'parent-model', reasoningEffort: 'max' as ReasoningEffortId }), select: () => {} },
+    })
+    const mapChild = makeAgent({
+        id: 'c4',
+        origin: 'subagent',
+        parentSession: 'p3',
+        options: { provider: 'pi', model: 'parent-model' },
+        model: {
+            current: () => ({ provider: 'pi', model: 'parent-model', reasoningEffort: 'max' as ReasoningEffortId }),
+            select: choice => { mappedChoices.push(choice) },
+        },
+    })
+    const mappedCtx = makeCtx({
+        selection: { allowedRoutes: () => [{ provider: 'pi', model: 'parent-model' }] },
+        parentOf: id => id === 'p3' ? mapParent : undefined,
+        list: [mapParent, mapChild],
+        projections: { stateOf: () => undefined },
+        ownSection: { [SUBAGENT_EFFORTS_KEY]: { pi: { 'parent-model': 'xhigh' } } },
+    })
+    installSubagentFollowParent(mappedCtx.ctx)
+    await (mappedCtx.eventOf('agent/created') as (payload: { agent: Agent }) => Promise<void>)({ agent: mapChild })
+    check('官方开启时映射表强制档位: 只把 parent-model 的 max 改成 xhigh，provider/model 不变',
+        mappedChoices.length === 1
+        && stable(mappedChoices[0]) === stable({ provider: 'pi', model: 'parent-model', reasoningEffort: 'xhigh' }))
 
     selected.length = 0
     changed?.(modernParent.session, 'modelSelection')

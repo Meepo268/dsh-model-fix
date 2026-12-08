@@ -8,7 +8,7 @@ import {
     CATALOG_REFRESH_MS, DECLARATION_REFRESH_MS,
     ENDPOINT_ADOPT_MODELS, ENDPOINT_FETCH_CATALOG,
     ENDPOINT_FORCE_UPDATE, ENDPOINT_MODELS_EDITING, ENDPOINT_REFRESH_DECLARATIONS, ENDPOINT_REPORT_LOCALE, ENDPOINT_RESET_MODELS,
-    ENDPOINT_RESTORE_MODELS, ENDPOINT_SET_SOURCE, ENDPOINT_SOURCES,
+    ENDPOINT_RESTORE_MODELS, ENDPOINT_SET_SOURCE, ENDPOINT_SOURCES, ENDPOINT_SET_SUBAGENT_EFFORT, ENDPOINT_SUBAGENT_EFFORTS,
     PLUGIN_NS, PROBE_STREAM_URL, VERIFY_STREAM_URL, WRITEBACK_MS,
 } from '@/shared/constants'
 import { decodeProgressFrame } from '@/shared/verify-progress'
@@ -38,6 +38,10 @@ export interface RpcCarrier {
     refreshDeclarations: () => Promise<ConnectionRpcResult<unknown>>
     /** 一键上线：把待上线的对话模型写进模型列表并补参数；空选 = 整批忽略。返回 { added, ignored } */
     adoptModels: (picked: readonly { provider: string; model: string }[]) => Promise<ConnectionRpcResult<unknown>>
+    /** 子智能体档位映射目录：官方 allowed routes + 各模型声明档位 + 当前映射（调用方按 `SubagentEffortCatalog` 收窄） */
+    subagentEfforts: () => Promise<ConnectionRpcResult<unknown>>
+    /** 写一个模型的映射档位；空串 = 删除该行映射 */
+    setSubagentEffort: (provider: string, model: string, effort: string) => Promise<ConnectionRpcResult<unknown>>
     /** 验证模型：走进度流端点，对每个勾选模型发一次不带推理级别的最小请求，逐条回调实时进度；整轮跑完回汇总，被中止（停止 / 关窗 / 断连）回 undefined，没能开跑或中途异常则抛错 */
     verifyModels: (
         models: readonly VerifyTarget[],
@@ -65,6 +69,9 @@ export function makeRpcCarrier(rpc: ClientConnectionRpc): RpcCarrierWithEditing 
     const fetchCatalog = () => rpc.call(channel, ENDPOINT_FETCH_CATALOG, {}, AbortSignal.timeout(CATALOG_REFRESH_MS))
     const resetModels = () => rpc.call(channel, ENDPOINT_RESET_MODELS, {}, AbortSignal.timeout(WRITEBACK_MS))
     const adoptModels = (picked: readonly { provider: string; model: string }[]) => rpc.call(channel, ENDPOINT_ADOPT_MODELS, { items: picked }, AbortSignal.timeout(WRITEBACK_MS))
+    const subagentEfforts = () => rpc.call(channel, ENDPOINT_SUBAGENT_EFFORTS, {}, AbortSignal.timeout(WRITEBACK_MS))
+    const setSubagentEffort = (provider: string, model: string, effort: string) =>
+        rpc.call(channel, ENDPOINT_SET_SUBAGENT_EFFORT, { provider, model, effort }, AbortSignal.timeout(WRITEBACK_MS))
     const restoreModels = () => rpc.call(channel, ENDPOINT_RESTORE_MODELS, {}, AbortSignal.timeout(WRITEBACK_MS))
     const reportLocale = (locale: string) => rpc.call(channel, ENDPOINT_REPORT_LOCALE, locale)
     const setModelsEditing = (token: string, active: boolean) =>
@@ -135,7 +142,7 @@ export function makeRpcCarrier(rpc: ClientConnectionRpc): RpcCarrierWithEditing 
     ) => streamSummary(PROBE_STREAM_URL, { models, ...flags }, onFrame, signal)
     return {
         forceUpdate, fetchCatalog, resetModels, restoreModels, reportLocale, setModelsEditing, sources, setSource,
-        adoptModels,
+        adoptModels, subagentEfforts, setSubagentEffort,
         refreshDeclarations, verifyModels, probeEfforts,
     }
 }

@@ -16,7 +16,8 @@ import {
     ENDPOINT_REPORT_LOCALE, FORCE_COOLDOWN_MS,
     ENDPOINT_RESET_MODELS, ENDPOINT_RESTORE_MODELS,
     ENDPOINT_SET_SOURCE, ENDPOINT_SOURCES,
-    PLUGIN_NAME, PLUGIN_NS, PROBE_STREAM_ROUTE, VERIFY_STREAM_ROUTE,
+    ENDPOINT_SET_SUBAGENT_EFFORT, ENDPOINT_SUBAGENT_EFFORTS,
+    PLUGIN_NAME, PLUGIN_NS, PROBE_STREAM_ROUTE, SUBAGENT_EFFORTS_KEY, VERIFY_STREAM_ROUTE,
 } from '@/shared/constants'
 import { errorText } from '@/shared/errors'
 import { logLine } from '@/log'
@@ -34,7 +35,9 @@ import { queueTask } from '@/host'
 import { probeAndFill } from '@/probe'
 import { resetModels } from '@/reset'
 import { restoreModels } from '@/restore'
-import { descriptorOf } from '@/section'
+import { descriptorOf, ownSection } from '@/section'
+import { parseSubagentEffortMap } from '@/shared/effort-map'
+import type { SubagentEffortCatalog } from '@/shared/types'
 import { buildSourceSnapshot } from '@/source'
 import { CONFIG_VERSION, versionKey } from '@/shared/config-schema'
 import { providersOf } from '@/shared/types'
@@ -208,6 +211,81 @@ function handleModelsEditing(ctx: Context, payload: unknown): ConnectionRpcResul
 /** 租约载荷非法 */
 function modelsEditingInvalid(): ConnectionRpcResult<unknown> {
     return { ok: false, error: { code: 'model-fix/models-editing-invalid', message: '模型设置页租约载荷非法', details: {} } }
+}
+
+/** 宿主官方「允许 Agent 为子智能体选择模型」的只读面（按契约复制） */
+interface HostSubagentSelection {
+    allowedRoutes?(): readonly { readonly provider: string; readonly model: string }[] | undefined
+}
+
+/** 宿主 LLM 模型信息里与档位有关的那一丁点面 */
+interface HostEffortLlm {
+    resolveModelInfo(provider: string, model: string): Promise<{
+        readonly reasoning?: {
+            readonly efforts: readonly { readonly id: string }[]
+            readonly defaultEffort?: string
+        }
+    }>
+}
+
+/** 读官方 allowed routes 与每个模型声明的档位，连同自有段里的映射一起给浏览器半 */
+async function handleSubagentEfforts(ctx: Context): Promise<ConnectionRpcResult<unknown>> {
+    const mapping = parseSubagentEffortMap(ownSection(ctx)?.[SUBAGENT_EFFORTS_KEY])
+    const selection = ctx.get('subagentModelSelection') as HostSubagentSelection | undefined
+    const llm = ctx.get('llm') as HostEffortLlm | undefined
+    const disabled: SubagentEffortCatalog = { enabled: false, routes: [], mapping }
+    if (selection === undefined || typeof selection.allowedRoutes !== 'function' || llm === undefined) {
+        return { ok: true, value: disabled }
+    }
+    let routes: readonly { readonly provider: string; readonly model: string }[]
+    try {
+        const allowed = selection.allowedRoutes()
+        if (allowed === undefined) return { ok: true, value: disabled }
+        routes = allowed
+    } catch {
+        // 已开启但授权表为空：官方会拒绝委派；这里仍按“开启”展示空表，让用户看到状态
+        return { ok: true, value: { enabled: true, routes: [], mapping } }
+    }
+    const items = await Promise.all(routes.map(async (route) => {
+        try {
+            const info = await llm.resolveModelInfo(route.provider, route.model)
+            return {
+                provider: route.provider,
+                model: route.model,
+                efforts: (info.reasoning?.efforts ?? []).map((effort) => String(effort.id)),
+                ...info.reasoning?.defaultEffort === undefined ? {} : { defaultEffort: String(info.reasoning.defaultEffort) },
+            }
+        } catch {
+            return { provider: route.provider, model: route.model, efforts: [] }
+        }
+    }))
+    return { ok: true, value: { enabled: true, routes: items, mapping } satisfies SubagentEffortCatalog }
+}
+
+/** 写一个模型的映射档位（空串删除）；只动自有段 `subagentEfforts`，不碰 version 快照 */
+async function handleSetSubagentEffort(ctx: Context, payload: unknown): Promise<ConnectionRpcResult<unknown>> {
+    if (typeof payload !== 'object' || payload === null) return setSubagentEffortInvalid()
+    const { provider, model, effort } = payload as { provider?: unknown; model?: unknown; effort?: unknown }
+    if (typeof provider !== 'string' || provider === ''
+        || typeof model !== 'string' || model === ''
+        || typeof effort !== 'string') return setSubagentEffortInvalid()
+    const descriptor = descriptorOf(ctx, PLUGIN_NS)
+    if (!descriptor) {
+        return { ok: false, error: { code: 'model-fix/config-unreadable', message: `${PLUGIN_NAME}: 自有配置段 ${PLUGIN_NS} 不可读`, details: {} } }
+    }
+    const path = [SUBAGENT_EFFORTS_KEY, provider, model]
+    const op: SettingsPathOp = effort === '' ? { op: 'unset', path } : { op: 'set', path, value: effort }
+    try {
+        await queueTask(() => ctx.settings.mutate(PLUGIN_NS, [op], descriptor.revision))
+        return { ok: true, value: {} }
+    } catch (error) {
+        return { ok: false, error: { code: 'model-fix/set-subagent-effort-failed', message: errorText(error), details: {} } }
+    }
+}
+
+/** 子智能体档位载荷非法 */
+function setSubagentEffortInvalid(): ConnectionRpcResult<unknown> {
+    return { ok: false, error: { code: 'model-fix/set-subagent-effort-invalid', message: '子智能体档位载荷非法', details: {} } }
 }
 
 /** 浏览器半启动时上报探测语言：Node 侧没有 locale 服务，见 effort-name.ts 的语言解析 */
@@ -406,8 +484,10 @@ export function installRpc(ctx: Context): void {
                     case ENDPOINT_SOURCES: return handleSources(ctx)
                     case ENDPOINT_SET_SOURCE: return handleSetSource(ctx, payload)
                     case ENDPOINT_REFRESH_DECLARATIONS: return handleRefreshDeclarations(ctx)
-            case ENDPOINT_ADOPT_MODELS: return handleAdoptModels(ctx, payload)
-        case ENDPOINT_MODELS_EDITING: return handleModelsEditing(ctx, payload)
+                    case ENDPOINT_ADOPT_MODELS: return handleAdoptModels(ctx, payload)
+                    case ENDPOINT_MODELS_EDITING: return handleModelsEditing(ctx, payload)
+                    case ENDPOINT_SUBAGENT_EFFORTS: return handleSubagentEfforts(ctx)
+                    case ENDPOINT_SET_SUBAGENT_EFFORT: return handleSetSubagentEffort(ctx, payload)
 
                     default:
                         return { ok: false, error: { code: 'model-fix/unknown-endpoint', message: `未知端点：${endpoint}`, details: {} } }

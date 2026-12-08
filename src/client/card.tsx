@@ -3,7 +3,7 @@
  * 展开体为六张瓦片（顺序由 TILE_ORDER 单一分发），瓦片手风琴：默认收起、同时只开一个。编辑只改本地草稿，「保存」才经 settings scope 原子写当前版本快照键（efforts 取写入当刻实时值，卡片不拥有该字段）。
  * 样式数值见 `card-styles.ts`。行为细节见 docs/decisions-ui.md「卡片与编排」 */
 
-import { useLayoutEffect, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 // primitives 由宿主模块表注入
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
 // RPC 返回信封：写回结果的读取走 reportWriteback
@@ -40,8 +40,10 @@ import { DEFAULT_CONFIG, toStored } from '@/shared/config-schema'
 import type { CardBusy, Notice } from '@/client/card-notice'
 import { isWritebackTimeout, truncateMessage } from '@/client/card-notice'
 import { PendingBanner } from '@/client/pending-banner'
+import { SubagentTile } from '@/client/subagent-efforts'
 import { useVerifyRun } from '@/client/card-verify'
 import { useProbeRun } from '@/client/card-probe'
+import type { SubagentEffortCatalog } from '@/shared/types'
 
 /** 瓦片 chevron：宿主 ui-primitives 导出的描边 chevron 图标 */
 const CHEVRON_DOWN = primitives.IconChevronDownOutlineRegular
@@ -87,6 +89,23 @@ export function Card(props: CardProps) {
     const autoCollapse = props.defaultOpen !== true
     // 瓦片折叠态：官方手风琴语义（同时只开一个、默认全收起）
     const [tileOpen, setTileOpen] = useState<string | null>(null)
+    // 子智能体档位目录：官方 allowed routes + 各模型声明档位 + 当前映射；独立于版本快照，直接 RPC 读写
+    const [effortCatalog, setEffortCatalog] = useState<SubagentEffortCatalog | undefined>(undefined)
+    const [effortLoading, setEffortLoading] = useState(false)
+    const [effortError, setEffortError] = useState<string | undefined>(undefined)
+    const subagentEfforts = props.subagentEfforts
+    const loadEfforts = useCallback(() => {
+        setEffortLoading(true)
+        setEffortError(undefined)
+        void subagentEfforts()
+            .then((result) => {
+                if (result.ok) setEffortCatalog(result.value as SubagentEffortCatalog)
+                else setEffortError(result.error.message)
+            })
+            .catch((error: unknown) => { setEffortError(errorText(error)) })
+            .finally(() => { setEffortLoading(false) })
+    }, [subagentEfforts])
+    useEffect(() => { loadEfforts() }, [loadEfforts])
     // 内联结果提示：常驻至下一次操作（官方 .savedNotice 无定时器，故不设自动淡出）
     const [notice, setNotice] = useState<Notice | null>(null)
     // 四层二次确认各控一个状态（执行态统一在 busy）：三个写回端点 + 清空记忆
@@ -373,6 +392,21 @@ export function Card(props: CardProps) {
     const onAdoptPending = (picked: readonly { provider: string; model: string }[]): Promise<void> =>
         runPending(picked, t('pendingAdopted'))
     const onDismissPending = (): Promise<void> => runPending([], t('pendingDismissed'))
+    // 写一个模型的映射档位：空串删除；成功后只改本地目录，不触发版本快照保存
+    const onSetEffort = async (provider: string, model: string, effort: string): Promise<void> => {
+        const result = await props.setSubagentEffort(provider, model, effort)
+        if (!result.ok) throw new Error(result.error.message)
+        setEffortCatalog((prev) => {
+            if (prev === undefined) return prev
+            const rows = { ...(prev.mapping[provider] ?? {}) }
+            if (effort === '') delete rows[model]
+            else rows[model] = effort
+            const mapping = { ...prev.mapping }
+            if (Object.keys(rows).length === 0) delete mapping[provider]
+            else mapping[provider] = rows
+            return { ...prev, mapping }
+        })
+    }
     // 正文（状态行 + 瓦片栅格 + footer）：卡片展开体与插件页正文共用，只换容器
     const body = (
         <>
@@ -385,7 +419,7 @@ export function Card(props: CardProps) {
             />
             {!ready ? <p className="dsh-mf-line" role="status">{t('loading')}</p> : null}
             {ready && !snap.writable ? <p className="dsh-mf-line dsh-mf-warn" role="status">{t('readOnly')}</p> : null}
-            {/* 五个布尔组由组枚举与键表派生，「排除提供方」形状不同单独分发；顺序见 TILE_ORDER */}
+            {/* 五个布尔组由组枚举与键表派生；「排除提供方」与「子智能体档位」形状不同单独分发；顺序见 TILE_ORDER */}
             <div className="dsh-mf-items">
                 {TILE_ORDER.map((tile) => tile === 'excludes' ? (
                     <ExcludesTile
@@ -398,6 +432,23 @@ export function Card(props: CardProps) {
                         onToggle={() => { onTileToggle(tile) }}
                         onAdd={onAddExclude}
                         onRemove={onRemoveExclude}
+                    />
+                ) : tile === 'subagent' ? (
+                    <SubagentTile
+                        key={tile}
+                        t={t}
+                        catalog={effortCatalog}
+                        loading={effortLoading}
+                        error={effortError}
+                        open={tileOpen === tile}
+                        disabled={!canWrite}
+                        followParent={shown.userExperience.followParent}
+                        onToggle={() => {
+                            onTileToggle(tile)
+                            if (tileOpen !== tile) loadEfforts()
+                        }}
+                        onToggleFollow={() => { onCell('userExperience', 'followParent') }}
+                        onChange={onSetEffort}
                     />
                 ) : (
                     <GroupTile

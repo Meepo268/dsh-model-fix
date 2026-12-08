@@ -17,6 +17,7 @@
 - **`followParent` 落在 `userExperience` 组、不递增版本**：会话侧体验开关，与模型配置写入无关、不读 `excludes`。
 - **跟随父「下一次请求该用的路由」**：新宿主优先父 `model.current()`（含待生效选择），再投影 `pending`，再请求头 `config`，最后 `options`；老宿主从投影 `pending` 开始。provider/model 照父的来；`adapterDefaults?.reasoningEffort === true` 是适配器默认值，跟随时删键。`maxTokens` 按 `mergedBudget`（`src/subagent.ts`）合并。每请求/每步现算、不缓存路由。
 - **档位不一致时吸附到子模型支持的最接近档**：父 `max`、子只支持 `high`/`xhigh` 时取 `xhigh`；距离相等取更高档；子模型未声明 `reasoning` 时省略 `effort`，让适配器用默认档。档位表经 `ctx.llm.resolveModelInfo()` 取 `reasoning.efforts[].id`，按 `EFFORT_LEVELS` 序数算距离，结果按 `provider/model` 缓存；解析失败保持父档位（老宿主无该面时不吸附）。
+- **官方开关开着时按用户映射表强制档位**：`subagentEfforts` 表按 `provider → model → effort` 存自有段顶层（不放进 `version-N` 快照，避免为纯 UI 表升配置版本）；`agent/created` 与 `agent/pre-step` 在官方开启时只 `model.select()` 补 effort、不改 provider/model，因此 Agent 未传档位（常见 off）或传了别的档位都会被表覆盖；表里没有的模型保持 Agent 选择/模型默认。UI 在「子智能体档位」瓦片列出官方 allowed routes 与各模型声明档位，选择后直接 RPC 写自有段，不走卡片草稿/保存。
 
 ## 档位自调
 

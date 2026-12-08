@@ -85,6 +85,11 @@ export const USER_EXPERIENCE_KEYS = [
     'autoRemoveModels',
 ] as const
 
+/** 「用户体验」瓦片可见行：`followParent` 移到「子智能体」瓦片，和档位映射放在一起；解析仍用全量键 */
+export const USER_EXPERIENCE_UI_KEYS = USER_EXPERIENCE_KEYS.filter(
+    (key): key is Exclude<(typeof USER_EXPERIENCE_KEYS)[number], 'followParent'> => key !== 'followParent',
+)
+
 /** UI 可见性组的行键；新增席位可见性开关在此追加 */
 export const BEHAVIOR_KEYS = [
     'showInModels',

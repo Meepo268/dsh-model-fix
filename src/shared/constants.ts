@@ -6,6 +6,9 @@ export const API_NS = 'llm-pi-ai'
 /** 自有配置命名空间（带发布者前缀，避免与其他插件抢占通用名字；fix 即填充/修复），由插件导出的 Config schema 注册（src/index.ts） */
 export const PLUGIN_NS = 'tikaflow-model-fix'
 
+/** 自有段里的「子智能体模型 → 档位」映射键：不放进 version-N 快照，避免为纯 UI 表升配置版本 */
+export const SUBAGENT_EFFORTS_KEY = 'subagentEfforts'
+
 /** 插件名（= npm 包名）：Node 半日志前缀与 User-Agent、浏览器半 `export const name` 与样式标签 HMR 标记共用 */
 export const PLUGIN_NAME = 'dsh-model-fix'
 
@@ -59,6 +62,10 @@ export const ENDPOINT_FETCH_CATALOG = 'fetchCatalog'
 export const ENDPOINT_ADOPT_MODELS = 'adoptModels'
 /** 模型设置页租约：页面打开期间暂停自动填充，避开官方卡片按 revision 校验写回时的冲突 */
 export const ENDPOINT_MODELS_EDITING = 'modelsEditing'
+/** 子智能体档位映射：读取官方 allowed routes + 各模型声明档位 + 当前映射 */
+export const ENDPOINT_SUBAGENT_EFFORTS = 'subagentEfforts'
+/** 子智能体档位映射：写入一个 provider/model 的档位（空串删除） */
+export const ENDPOINT_SET_SUBAGENT_EFFORT = 'setSubagentEffort'
 
 /** 宿主自此版本起自带「未配置密钥的官方提供方自动隐藏」；≥ 此值时本插件的「隐藏官方API」空转 */
 export const HOST_AUTO_HIDE_SINCE = '0.2.1-alpha.2'

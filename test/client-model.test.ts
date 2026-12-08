@@ -215,7 +215,7 @@ export function run(): void {
     const WITHOUT_FORGET: Flags = { ...ALL_ON, userExperience: { rememberEfforts: true, defaultHigh: true, forgetRemoved: false, followParent: false, selfTune: false, hideOfficial: false, localizeEfforts: true, showOriginalEfforts: true, looseMatch: true, nameFallback: true, notifyNewModels: true, autoRemoveModels: true } }
     check('snapshot -> decode 往返含 forgetRemoved false', stable(decodeSection({ [VERSION_KEY]: toStored(WITHOUT_FORGET) })) === stable(WITHOUT_FORGET))
     // ---------- 瓦片顺序：覆盖全部布尔组与「排除提供方」，无重复无遗漏（布尔组清单由它派生） ----------
-    check('TILE_ORDER 覆盖全部配置组与排除提供方', stable([...TILE_ORDER].sort()) === stable([...Object.keys(GROUP_KEYS), 'excludes'].sort()))
+    check('TILE_ORDER 覆盖全部配置组、排除提供方与子智能体', stable([...TILE_ORDER].sort()) === stable([...Object.keys(GROUP_KEYS), 'excludes', 'subagent'].sort()))
     // ---------- 组总控显示：全开才开，部分选中显示关（判据 every，与验证弹层分组「全选」同口径） ----------
     check('master 全开为开', masterValue(ALL_ON, 'autoFill') === true)
     check('master 全关为关', masterValue(DEFAULT_FLAGS, 'allowUpdate') === false)
@@ -270,7 +270,8 @@ export function run(): void {
     )
     check(
         'applyGroup userExperience 整组置开',
-        stable(applyGroup({ ...ALL_ON, userExperience: { rememberEfforts: false, defaultHigh: false, forgetRemoved: false, followParent: false, selfTune: false, hideOfficial: false, localizeEfforts: false, showOriginalEfforts: false, looseMatch: false, nameFallback: false, notifyNewModels: true, autoRemoveModels: true } }, 'userExperience', true)) === stable(ALL_ON),
+        stable(applyGroup({ ...ALL_ON, userExperience: { rememberEfforts: false, defaultHigh: false, forgetRemoved: false, followParent: false, selfTune: false, hideOfficial: false, localizeEfforts: false, showOriginalEfforts: false, looseMatch: false, nameFallback: false, notifyNewModels: true, autoRemoveModels: true } }, 'userExperience', true))
+            === stable({ ...ALL_ON, userExperience: { ...ALL_ON.userExperience, followParent: false } }),
     )
     check('applyGroup 不改入参', DEFAULT_FLAGS.autoFill.reasoning === true && DEFAULT_FLAGS.compat.disableDeveloper === true)
     // ---------- 单格翻转不改其他格、不改入参 ----------

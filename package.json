@@ -1,7 +1,7 @@
 {
   "name": "dsh-model-fix",
-  "version": "0.38.28",
-  "author": "Tika Flow / 兮夏",
+  "version": "0.38.30",
+  "author": "Meepo268",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -12,7 +12,7 @@
     "node": "^22.19.0 || >=24.0.0",
     "dsh": ">=0.1.7-rc.2"
   },
-  "description": "DSH 插件：提供更好的模型使用体验，包括但不限于：多种方式填充模型参数、提升模型兼容性、记住推理级别、子智能体实时跟随模型和推理级别、AI 自主调节档位等。",
+  "description": "个人自用的 DSH 模型配置插件：自动填充模型参数、兼容性处理、推理级别记忆、子智能体路由/档位与自主调节档位等。",
   "icon": "./lib/icon.svg",
   "main": "lib/index.js",
   "exports": {
