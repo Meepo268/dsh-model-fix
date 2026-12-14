@@ -59,7 +59,7 @@ UI界面还提供了一些额外功能：
 
 - 入口：
   - 「设置」-->「模型」-->「模型参数填充」卡片（卡片默认收起）
-  - 「设置」-->「内置插件」-->「模型填充」选项卡-->「模型参数填充」卡片
+  - 「设置」-->「模型填充」-->「模型参数填充」卡片
   - 「插件」-->「已安装插件」-->「模型参数填充」详情页
   - 「插件」-->「已安装插件」-->「模型参数填充」详情页-->「包含的组件」-->「dsh-model-fix」
   - 「输入框」-->「工具栏」-->「模型优化」入口
@@ -78,19 +78,19 @@ UI界面还提供了一些额外功能：
 在 DSH 中，点击「插件」-->「添加插件」，复制以下链接到输入框，完成安装并立即启用：
 
 ```txt
-https://github.com/Meepo268/dsh-model-fix/releases/download/v0.38.30/dsh-model-fix.tgz
+https://github.com/Meepo268/dsh-model-fix/releases/download/v0.39.0/dsh-model-fix.tgz
 ```
 
 国内直连 `github.com` 常常是「TCP 通了、TLS 被丢包」，宿主内的 pnpm 又不读系统代理，表现为 `HEAD … ETIMEDOUT` 重试三轮后 `fetch failed`。此时把地址原样挂到加速镜像后面即可（插件卡片上「复制安装地址」复制的就是这个形态）：
 
 ```txt
-https://ghfast.top/https://github.com/Meepo268/dsh-model-fix/releases/download/v0.38.30/dsh-model-fix.tgz
+https://ghfast.top/https://github.com/Meepo268/dsh-model-fix/releases/download/v0.39.0/dsh-model-fix.tgz
 ```
 
 或在命令行执行：
 
 ```bash
-dsh plugin --profile web add https://github.com/Meepo268/dsh-model-fix/releases/download/v0.38.30/dsh-model-fix.tgz
+dsh plugin --profile web add https://github.com/Meepo268/dsh-model-fix/releases/download/v0.39.0/dsh-model-fix.tgz
 ```
 
 ### 方式二：通过 Git 安装（不推荐）
@@ -136,7 +136,7 @@ Remove-Item "$env:USERPROFILE\.dsh\profiles\desktop\node_modules\dsh-model-fix\n
 
 DSH 正在快速迭代，本插件所兼容的 DSH 宿主版本追随较新版本。若插件功能异常，请检查 DSH 版本是否满足插件依赖版本。
 
-支持范围：DSH `0.1.7-rc.2` ~ `0.2.1-rc.5`
+支持范围：DSH `0.3.0-rc.1`（0.39 起只跟这条线；旧宿主的 0.38.x 仍可继续用）
 
 ## 使用说明
 
@@ -178,7 +178,7 @@ DSH 正在快速迭代，本插件所兼容的 DSH 宿主版本追随较新版�
         looseMatch: false
       behavior:           # 界面显示与行为
         showInModels: true
-        showInBuiltinPlugins: true
+        showInBuiltinPlugins: true   # 显示在「设置」页的「模型填充」分区
         showInComposer: true
         showInFloat: true
         showFollowStatus: true

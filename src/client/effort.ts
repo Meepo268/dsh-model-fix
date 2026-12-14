@@ -1,6 +1,7 @@
 /** 每模型推理级别记忆的纯逻辑层：从会话模型选择投影的变化序列中区分「模型变化」（应自动恢复记忆）与「级别变化」（应保存记忆），并计算写入后的记忆、校验目标模型是否公告该级别。只管存取，不管整理——失效清理由 Node 半按全量模型列表执行（`src/memory.ts`） */
 
-import type { ModelProviderGroup, ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { ModelProviderGroup } from '@deepseek-ai/dsh-api-settings-controller/types'
+import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { EffortMemory } from '@/shared/types'
 
 /** 嵌套查记忆：provider → model → 级别；无记录返回 undefined */

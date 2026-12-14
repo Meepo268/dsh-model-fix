@@ -26,7 +26,7 @@ function providerIdsOf(providers: unknown): string[] {
 }
 
 /** 三个宿主 slot（`conversation.input.left` 贡献两条，故此处去重） */
-type ManagedSlot = 'settings.models.footer' | 'settings.plugins.tab' | 'conversation.input.left'
+type ManagedSlot = 'settings.models.footer' | 'settings.section' | 'conversation.input.left'
 
 /** 一个可挂载的部件：`conversation.input.left` 下的两枚 chip 各有自己的条目 id */
 interface Part {
@@ -43,7 +43,7 @@ type SharedCardProps = Omit<CardProps, 't' | 'scope' | 'providersScope'>
 
 /** 模型页 footer 席位的 order：取足够小的值以排在全部既有条目之前（list 渲染器按 order 单键重排） */
 const FOOTER_ORDER = -999999
-/** 内置插件选项卡席位的 order：落在官方条目之后 */
+/** 设置页分区席位的 order：落在官方条目之后 */
 const TAB_ORDER = 20
 /** 输入框工具行两枚 chip 的 order：模型优化在前、跟随灯在后 */
 /** 新模型提醒的 order：排在模型优化之前（有待上线条目时它比入口更急） */
@@ -90,14 +90,16 @@ export function applySlotVisibility(
             }, (props) => <Card {...card} {...props} />),
         },
         {
-            slot: 'settings.plugins.tab',
-            key: 'builtinPluginsTab',
+            // 设置页分区：0.3.0 起宿主用 settings.section 承载插件自己的设置页（原 settings.plugins.tab 已随
+            // ui-settings-plugins 包移除）。id 与 NS 同名，供「插件」页按注册包名归位
+            slot: 'settings.section',
+            key: 'settingsSection',
             flag: 'showInBuiltinPlugins',
             mount: () => ctx.slots.register({
-                name: 'settings.plugins.tab',
+                name: 'settings.section',
                 id: MODEL_FIX_NS,
                 order: TAB_ORDER,
-                // tab label 走 thunk，section 每次读账本时求值、切语言即跟随
+                // 导航 label 走 thunk，section 每次读账本时求值、切语言即跟随
                 label: () => t('tabLabel'),
                 locale: CARD_NS,
             }, (props) => <Card {...card} defaultOpen {...props} />),

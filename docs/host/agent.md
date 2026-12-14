@@ -1,6 +1,6 @@
 # 宿主契约：子智能体与档位自调注入面
 
-契约基线 devDep `0.1.7-rc.2`（差异见 `drift.md`）。
+契约基线 devDep `0.3.0-rc.1`（差异见 `drift.md`）。
 
 ## 子智能体路由：`agent/request` 与 `agent.model.select()`
 
@@ -10,7 +10,7 @@
 - **scope 与 prepend**：全局覆盖靠 scope 过滤器（`scopeOf(ctx) === undefined` 全局收事件）⇒ 插件根 ctx 单个监听覆盖全部 Agent。`ctx.on` 的 `prepend` 选项：钩子表全局一张按注册先后排（outermost-first）⇒ HMR 重载后仍钉最外层。
 - `agents` 服务（`DSH/packages/core/agent/src/index.ts`）：`get(id)` 返回**富面 Agent**（含 `options / session / model / ctx`）；`list()` 返回全部 Agent（alpha.2/4 均有）。`@deepseek-ai/dsh-agent/types` 子路径只导出精简 `{ id }`，必须包根导入。**本仓不引该包**（包根类型顶掉浏览器半 `ctx.sessions`，见 `imports.md`），在 `src/subagent.ts` 复制只读的 `session.header` / `requestHeader()` / `options` / `model`，经子 fiber 注入。
 - 会话头与请求头（`DSH/packages/core/session/src/{types,index}.ts`）：`SessionHeader{ id; parentSession?; origin?: 'subagent' }`；`requestHeader(): EpochHeader{ config; adapterDefaults?; tools?; system? } | undefined`——只反映父已发过的请求。`adapterDefaults?.reasoningEffort === true` 表示档位是适配器默认值、本仓视为「未选」。
-- 父会话待生效选择：服务名 `sessionProjections`，`stateOf(session, 'modelSelection')` 未注册键返回 undefined。`pending` 即「父下一次请求该用的路由」：UI 每次选择落 `model/selection` 事件置位，匹配请求头落库后清空。`onChanged(listener)` 按每个变化的投影单元回调 `(session, key, value, seq)`，用于新宿主即时更新子 Agent。本仓不引该包类型，只在 `src/subagent.ts` 本地声明返回面。
+- 父会话待生效选择：服务名 `sessionProjections`。`0.3.0` 删掉了服务级 `stateOf`，改 `getProjections(session, keys?)` 返回 `{ asOfSeq, values, meta }`（`snapshot` 是 deprecated 别名）；`values.modelSelection` 的 wire 视图是 `{ lastUsed, next }`，`next = pending ?? lastUsed` 即「父下一次请求该用的路由」：UI 每次选择落 `model/selection` 事件置位，匹配请求头落库后清空。`onChanged(listener)` 按每个变化的投影单元回调 `(session, key, value, seq)`，用于新宿主即时更新子 Agent。本仓不引该包类型，只在 `src/subagent.ts` 本地声明返回面；读取按存在性分派——老宿主 `stateOf(session, 'modelSelection')` 取 `pending`，新宿主 `getProjections(session, ['modelSelection']).values.modelSelection?.next`。
 - 「允许 Agent 为子智能体选择模型」（服务名 `subagentModelSelection`）：alpha.2/4 只有 `allowedRoutes()`——返回数组=开启、`undefined`=关闭、`enabled && allowedModels.length === 0` 抛 `INVALID_MODEL_SELECTION_SETTINGS`；alpha.4 另有 `defaultRoute()`。老宿主只有 `current()`。本仓按 `allowedRoutes` 是否存在分派，空授权表抛错按开启处理。四服务（`agents` / `sessionProjections` / `subagentModelSelection` / `llm`）全就绪才注册监听。
 - 死路备忘：改宿主 `subagentModelSelection` schema（strict 对象）；拦截 `llm/stream` 瀑布（绕过授权校验且与 session log 请求头失步）；`Config.agentOptions`（第三方拿不到别的 fiber 的 config 引用）；给 fork 子智能体开路由选择（宿主刻意不给：路由变更丢失继承前缀的 KV-Cache 复用）。
 

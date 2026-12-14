@@ -36,6 +36,20 @@ interface UiWorkspaceNav {
     openSession(sessionId: SessionId): void
 }
 
+/** 宿主会话状态表的收窄面：0.3.0 起是独立服务 `uiSession.sessionStatus`（旧宿主把它挂在 UiSession 实例上）。
+ * 真类型在 dsh-client-ui-session-status 包内，type-only 引入会把 Node 侧会话类型面带进浏览器半，故复制契约 */
+interface SessionStatusTable {
+    getSnapshot(): ReadonlyMap<SessionId, HostSessionStatus>
+    subscribe(listener: () => void): () => void
+}
+
+/** 单会话状态：只读本按钮判定用到的三项 */
+interface HostSessionStatus {
+    readonly running?: boolean
+    readonly pendingInteraction?: { readonly kind?: string }
+    readonly completionUnread?: boolean
+}
+
 /** 找宿主的「对话」页签按钮（页签条内首枚即「对话」） */
 function findChatTab(): HTMLButtonElement | null {
     if (typeof document === 'undefined') return null
@@ -115,16 +129,16 @@ function backTarget(list: SessionListState, currentId: SessionId): BackTarget {
 const IDLE_VIEW: SessionView = { state: 'idle', titleKey: 'backToChat' }
 
 /** 返回目标及其状态：判定与宿主工作区会话行一致 */
-function inspect(uiSession: UiSession, sessions: ISessions): { target: BackTarget | null; view: SessionView } {
+function inspect(uiSession: UiSession, sessions: ISessions, statuses: SessionStatusTable): { target: BackTarget | null; view: SessionView } {
     const currentId = uiSession.adapter.current.getSnapshot().props.sessionId as SessionId | undefined
     const list = sessions.list.getSnapshot()
     if (currentId === undefined) return { target: null, view: IDLE_VIEW }
     const target = backTarget(list, currentId)
-    const statuses = uiSession.sessionStatus.getSnapshot()
-    const status = statuses.get(target.id)
+    const statusMap = statuses.getSnapshot()
+    const status = statusMap.get(target.id)
     const values = list.projectionsBySession[target.id]?.values as SubagentCatalogValues | undefined
     const subagents = (values?.subagentCatalog ?? []).filter(
-        (child) => (statuses.get(child.id)?.running ?? list.byId[child.id]?.running) === true,
+        (child) => (statusMap.get(child.id)?.running ?? list.byId[child.id]?.running) === true,
     ).length
     const pending = pendingTitleKey(status?.pendingInteraction?.kind)
     const sessionTitle = list.byId[target.id]?.displayTitle
@@ -146,6 +160,7 @@ export function applyBackToChat(ctx: ClientContext, scope: DecodedScope<Flags>):
     let target: BackTarget | null = null
     let uiSession: UiSession | null = null
     let sessions: ISessions | null = null
+    let statusTable: SessionStatusTable | null = null
 
     const button = createFloatingButton('back-to-chat', {
         icon: <BackToChatIcon base={IconChevronLeftOutlineRegular({ size: 14 })} />,
@@ -176,9 +191,9 @@ export function applyBackToChat(ctx: ClientContext, scope: DecodedScope<Flags>):
     }
 
     const syncStatus = (): void => {
-        const { target: next, view } = uiSession === null || sessions === null
+        const { target: next, view } = uiSession === null || sessions === null || statusTable === null
             ? { target: null, view: IDLE_VIEW }
-            : inspect(uiSession, sessions)
+            : inspect(uiSession, sessions, statusTable)
         target = next
         const label = t(view.titleKey, view.params)
         const title = view.sessionTitle === undefined ? label : `${label} · ${view.sessionTitle}`
@@ -202,17 +217,23 @@ export function applyBackToChat(ctx: ClientContext, scope: DecodedScope<Flags>):
     ctx.inject(['uiWorkspace'], (child) => {
         openSession = (sessionId) => { (child.get('uiWorkspace') as UiWorkspaceNav).openSession(sessionId) }
     })
-    ctx.inject(['uiSession', 'sessions'], (child) => {
+    // 会话状态 0.3.0 起是独立服务（名 `uiSession.sessionStatus`），用例把它们拆成一条 inject：
+    // 服务缺席时回调不启动，按钮停在 IDLE_VIEW（点击退化为 selectPanel(null)）
+    ctx.inject(['uiSession', 'sessions', 'uiSession.sessionStatus'], (child) => {
         uiSession = child.get('uiSession') as UiSession
         sessions = child.get('sessions') as ISessions
+        statusTable = child.get('uiSession.sessionStatus') as SessionStatusTable
         const offCurrent = uiSession.adapter.current.subscribe(syncStatus)
-        const offStatus = uiSession.sessionStatus.subscribe(syncStatus)
+        const offStatus = statusTable.subscribe(syncStatus)
         const offList = sessions.list.subscribe(syncStatus)
         syncStatus()
         child.effect(() => () => {
             offCurrent()
             offStatus()
             offList()
+            uiSession = null
+            sessions = null
+            statusTable = null
         })
     })
     syncStatus()

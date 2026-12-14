@@ -5,7 +5,7 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // ctx.sessions 服务面（ISessions 声明合并）
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 // 一次模型选择与会话投影（宿主真类型，type-only）
-import type { ModelSelection, ModelSelectionProjection } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types'
 // ctx.modelDirectories 服务面（ModelDirectoryResolver 声明合并）+ 目录控制器类型
 import type { ModelDirectory } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 // SessionId 品牌 id（sessions / modelDirectories 服务的键类型）
@@ -17,6 +17,12 @@ import type { Flags } from '@/client/model'
 import { applyEffort, classifyTransition, sameSelection } from '@/client/effort'
 import type { DecodedScope } from '@/client/scope'
 import { isSettingsConflict } from '@/shared/errors'
+
+/** 宿主模型选择投影的收窄面：只取 `next`（0.3.0 起投影视图为 `{lastUsed, next}`；旧宿主为 `{lastUsed, pending}`，
+ * 两者对本监听都是「下一步将使用的选择」）。宿主真类型在 agent 包，type-only 引入会把 Node 侧类型面带进浏览器半，故复制契约 */
+interface SelectionProjection {
+    readonly next?: ModelSelection | null
+}
 
 /** 挂上记忆监听子 fiber（宿主无 sessions/modelDirectories 时静默不启用） */
 export function applyEffortMemoryListener(ctx: ClientContext, scope: DecodedScope<Flags>): void {
@@ -117,7 +123,7 @@ export function applyEffortMemoryListener(ctx: ClientContext, scope: DecodedScop
                     const binding = sessions.binding(id)
                     if (!binding) return
                     const projection = binding.session.projections.faceOf('modelSelection')
-                    const readNext = (): ModelSelection | null => (projection.getSnapshot() as ModelSelectionProjection | null)?.next ?? null
+                    const readNext = (): ModelSelection | null => (projection.getSnapshot() as SelectionProjection | null)?.next ?? null
                     entry.projectionUnsub = projection.subscribe(() => handleProjection(id, entry, readNext()))
                     // 订阅时先按当前值跑一次，避免已选模型要等下一次变化才恢复记忆
                     handleProjection(id, entry, readNext())

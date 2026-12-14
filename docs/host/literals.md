@@ -18,7 +18,7 @@
 ## 子智能体
 
 - 服务名：`subagentModelSelection` / `agents` / `sessionProjections`（经子 fiber 注入，全就绪才注册监听）。
-- 服务方法：`subagentModelSelection.allowedRoutes()`（新宿主）/ `current()`（老宿主）；`agents.get()` / `list()`；`sessionProjections.stateOf()` / `onChanged()`；`agent.model.current()` / `select()`。
+- 服务方法：`subagentModelSelection.allowedRoutes()`（新宿主）/ `current()`（老宿主）；`agents.get()` / `list()`；`sessionProjections.stateOf()`（老宿主）/ `getProjections()`（`0.3.0` 起）/ `onChanged()`；`agent.model.current()` / `select()`。
 - 事件名：`agent/request`（老宿主路由改写入口；新宿主只改 `maxTokens`）、`agent/created`、`agent/pre-step`。
 - 投影键 `'modelSelection'`；`SessionHeader.origin = 'subagent'`；`SessionHeader.id` 用于匹配直接子 Agent。
 - 浏览器半读宿主段 `subagent-model-selection-settings` 的 `enabled` 布尔（`src/client/composer.tsx`，段缺席视为未开启）。
@@ -43,7 +43,8 @@
 
 ## slot 与逐字复制的宿主制品
 
-- slot 席位名：`client.md` 六席表；`plugins.row.config` 的 `key` 拼接规则 `${包名}#${patch 条目 id}`。
+- slot 席位名：`client.md` 七席表；`plugins.row.config` 的 `key` 拼接规则 `${包名}#${patch 条目 id}`。
+- 浏览器半服务名：`uiSession`、`uiSession.sessionStatus`（inject 名单与 `ctx.get` 都用点号全名；`ctx.uiSession.sessionStatus` 由 cordis 的 tracked 服务代理解析）。
 - 逐字复制的宿主正则：`EXCLUDE_ID_PATTERN`（宿主 models 页提供方 id 校验）、`ENDPOINT_SEGMENT`（宿主 RPC 路径段校验）；宿主改这两处须同步。
 - 逐字复制的宿主构建串：`transport.md`「模块装载」的 banner / intro / footer 三行。
 - 官方 API key 环境名回退常量 `DEFAULT_OFFICIAL_API_KEY_ENV`（宿主 `llm-deepseek-api-key` 的 `Config.apiKeyEnv` 默认值 `"DEEPSEEK_API_KEY"`）。

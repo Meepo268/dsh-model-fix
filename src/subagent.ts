@@ -67,9 +67,12 @@ interface HostModelSelectionState {
     readonly pending: { readonly provider: string; readonly model: string; readonly reasoningEffort?: string } | null
 }
 
-/** 宿主会话投影服务的只读面（`stateOf` 读待生效选择；`onChanged` 听路由变化，两者都可缺席） */
+/** 宿主会话投影服务的只读面。0.3.0 起服务级 `stateOf` 移除，改由 `getProjections(session, keys)` 返回
+ * `{ values }`（wire 视图 `modelSelection = { lastUsed, next }`，`next = pending ?? lastUsed`）；
+ * 两条读法都按存在与否分派，`onChanged` 用于听路由变化。 */
 interface HostSessionProjections {
-    stateOf(session: SubagentHost['session'], key: 'modelSelection'): HostModelSelectionState | undefined
+    stateOf?(session: SubagentHost['session'], key: 'modelSelection'): HostModelSelectionState | undefined
+    getProjections?(session: SubagentHost['session'], keys?: readonly string[]): { readonly values: Readonly<Record<string, unknown>> }
     onChanged?(listener: (session: SubagentHost['session'], key: string) => void): () => void
 }
 
@@ -358,7 +361,7 @@ function currentFollow(parent: SubagentHost): FollowRoute | undefined {
 
 /** 父会话待生效的选择：UI 的每次切换都落一条 `model/selection` 事件，投影据此置 `pending`，直到匹配的那次请求把它消费掉。该投影未注册时读不到，按「没有待生效选择」处理 */
 function pendingFollow(projections: HostSessionProjections, session: SubagentHost['session']): FollowRoute | undefined {
-    const pending = projections.stateOf(session, 'modelSelection')?.pending
+    const pending = readPendingSelection(projections, session)
     if (pending === undefined || pending === null) return undefined
     if (typeof pending.provider !== 'string' || pending.provider === '') return undefined
     if (typeof pending.model !== 'string' || pending.model === '') return undefined
@@ -367,6 +370,19 @@ function pendingFollow(projections: HostSessionProjections, session: SubagentHos
         model: pending.model,
         ...pending.reasoningEffort === undefined ? {} : { reasoningEffort: pending.reasoningEffort as ReasoningEffortId },
     }
+}
+
+/** 待生效选择的两种读法：旧宿主服务级 `stateOf().pending`，0.3.0 起 `getProjections().values.modelSelection.next` */
+function readPendingSelection(
+    projections: HostSessionProjections,
+    session: SubagentHost['session'],
+): { readonly provider: string; readonly model: string; readonly reasoningEffort?: string } | null | undefined {
+    if (typeof projections.stateOf === 'function') return projections.stateOf(session, 'modelSelection')?.pending
+    if (typeof projections.getProjections !== 'function') return undefined
+    const view = projections.getProjections(session, ['modelSelection']).values.modelSelection as
+        | { readonly next?: { readonly provider: string; readonly model: string; readonly reasoningEffort?: string } | null }
+        | undefined
+    return view?.next
 }
 
 /** 父会话最近一次请求的配置；无请求头时回落 Agent 自身的 options。取不到即 undefined。 */

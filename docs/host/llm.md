@@ -1,6 +1,6 @@
 # 宿主契约：LLM 面
 
-契约基线 devDep `0.1.7-rc.2`（差异见 `drift.md`）；本片覆盖 `ctx.llm` 的验证请求、模型清单与 `resolveModelInfo`。
+契约基线 devDep `0.3.0-rc.1`（差异见 `drift.md`）；本片覆盖 `ctx.llm` 的验证请求、模型清单与 `resolveModelInfo`。
 
 ## 验证请求
 

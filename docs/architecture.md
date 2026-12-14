@@ -91,7 +91,7 @@
 | `src/client/sources-dialog.tsx` | 「参数来源」弹层：搜索、只看本提供方、可滚列表，逐模型写 pin |
 | `src/client/source-seat.tsx` | 提供方卡片里的「参数来源」入口（`settings.models.provider-card` 席位） |
 | `src/client/locale-zh.ts` `src/client/locale-en.ts` | 卡片词典（中 / 英） |
-| `src/client/visibility.tsx` | 「UI 与行为」组：三个 slot 上四个部件的挂载 / 卸载 |
+| `src/client/visibility.tsx` | 「UI 与行为」组：三个 slot 上六个部件的挂载 / 卸载（含 `settings.section` 分区卡） |
 | `src/client/floating-buttons.tsx` | 悬浮按钮组容器：中心列左侧直插 DOM + 独立 React 根；管定位 / 布局 / 渲染，导出 `addButton` |
 | `src/client/floating-button.ts` | 悬浮按钮的响应式数据契约与工厂（React 外部存储形态） |
 | `src/client/back-to-chat.tsx` | 「返回对话」按钮条目：自持 layout 依赖与配置 / 语言订阅，出响应式数据交容器渲染 |

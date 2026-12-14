@@ -8,7 +8,7 @@ import {
     lookupEffort,
     sameSelection,
 } from '@/client/effort'
-import type { ModelProviderGroup } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { ModelProviderGroup } from '@deepseek-ai/dsh-api-settings-controller/types'
 import type { EffortMemory } from '@/shared/types'
 
 export function run(): void {

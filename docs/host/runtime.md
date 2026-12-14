@@ -1,6 +1,6 @@
 # 宿主契约：settings 与 cordis 基础面
 
-宿主侧引用写 `DSH/<宿主仓库内路径>`（虚拟锚点；本仓不检出宿主源码，锁的是「契约来自宿主哪个文件」）。契约基线 devDep `0.1.7-rc.2`（差异见 `drift.md`）；其余宿主面：`llm.md`、`agent.md`、`transport.md`、`client.md`。
+宿主侧引用写 `DSH/<宿主仓库内路径>`（虚拟锚点；本仓不检出宿主源码，锁的是「契约来自宿主哪个文件」）。契约基线 devDep `0.3.0-rc.1`（差异见 `drift.md`）；其余宿主面：`llm.md`、`agent.md`、`transport.md`、`client.md`。
 
 ## settings：读写
 

@@ -36,7 +36,7 @@ const USER_EXPERIENCE_DEFAULTS: UserExperienceRules = {
 }
 
 /** behavior 组默认值（整组缺失或字段缺失落此）。
- *  取「模型页 + 内置插件页 + 经典设置」三处常驻、其余入口默认收起：装完就能在模型设置里找到它，
+ *  取「模型页 + 设置页分区 + 经典设置」三处常驻、其余入口默认收起：装完就能在模型设置里找到它，
  *  又不往输入框 / 悬浮球 / 会话流里多塞按钮（要的人自己在「UI 与行为」里打开）。 */
 const BEHAVIOR_DEFAULTS: BehaviorRules = {
     showInModels: true,

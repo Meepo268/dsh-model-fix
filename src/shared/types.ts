@@ -63,7 +63,7 @@ export interface UserExperienceRules {
 export interface BehaviorRules {
     /** 在「设置 → 模型」页脚显示配置卡片；关闭即卸载该席位的注册 */
     showInModels: boolean
-    /** 在「设置 → 内置插件」显示配置选项卡；关闭即卸载该席位的注册 */
+    /** 在「设置」里显示配置分区；关闭即卸载该席位的注册 */
     showInBuiltinPlugins: boolean
     /** 在对话框工具栏显示「模型优化」入口 chip；关闭即卸载该条目 */
     showInComposer: boolean

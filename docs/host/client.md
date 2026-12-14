@@ -1,8 +1,8 @@
 # 宿主契约：浏览器半服务面
 
-契约基线 devDep `0.1.7-rc.2`（差异见 `drift.md`）；本片覆盖 slots、locale、configForms、会话与布局类服务。
+契约基线 devDep `0.3.0-rc.1`（差异见 `drift.md`）；本片覆盖 slots、locale、configForms、会话与布局类服务。
 
-## slots：六席注册
+## slots：七席注册
 
 `ctx.slots`（`DSH/packages/client/ui-renderer/src/client/registry.ts`，`SlotRegistry`）。
 
@@ -10,18 +10,22 @@
 - `inject(key, callback)`：回调返回清理函数（可生成器做原子装卸），内部包 effect。带 inject 的 register 重载用 `BaseOptions{ name; children?; store?; locale?; registrant? }`，**没有 binding 对象参数**；工厂参数按席位类型给 `sessionId` 或 `sessionId | undefined`，声明 store 时追加 `actions`。
 - props 合成：`hooks` 被渲染器绑成 `use<Name>` 选择器 hook（组件看不到裸 observable）；**只有 `register({ locale: NS })` 声明了命名空间，props 上才出现 `t`**。
 - 条目字段（`KindOptions`）：list `{ id; order?; label?; priority? }`、keyed `{ key; priority? }`、chain `{ select; priority? }`；`SlotLabel = string | (() => string)`（每次渲染求值）。keyed 拼接 `rowConfigKey(bundle, rowId) = \`${bundle}#${rowId}\`` ⇒ 本仓 `${PLUGIN_NAME}#${PLUGIN_NS}` 逐字成立。
-- 本仓六席：
+- 本仓七席：
 
 | slot key | SlotMap 定义 | kind | 条目字段 |
 | --- | --- | --- | --- |
 | `settings.models.footer` | `DSH/packages/client/ui-settings-models/src/client/slot-contract.ts`（**不在 ui-settings**，搜定义别漏） | list | `id` / `order?` / `label?` / `priority?` |
 | `plugins.bundle.config` | `DSH/packages/client/ui-plugin-manager/src/client/slot-contract.ts`（owner props `PluginConfigViewProps`） | keyed | `key`（包名）/ `priority?` |
 | `plugins.row.config` | 同上（JSDoc：keyed by `<package>#<row id>`） | keyed | 同上 |
-| `settings.plugins.tab` | `DSH/packages/client/ui-settings/src/client/contract/slots.ts` | list | `id` / `order?` / `label?` / `priority?` |
+| `settings.section` | `DSH/packages/client/ui-settings/src/client/contract/slots.ts`（owner props `SettingsSectionOwnerProps`） | list | `id` / `order?` / `label?` / `priority?` |
 | `conversation.input.left` | `DSH/packages/client/ui-conversation/src/client/contract/slots.ts`（无 owner props） | list | `id` / `order?` / `label?` / `priority?` |
 | `settings.launcher` | `DSH/packages/client/ui-settings/src/client/contract/slots.ts`（owner props `SettingsLauncherOwnerProps`） | single | `priority?`（遮蔽用） |
+| `settings.models.provider-card` | `DSH/packages/client/ui-settings-models/src/client/slot-contract.ts`（owner props `ProviderCardViewProps`） | keyed | `key`（`settingsNs`）/ `priority?` |
 
-- 席位声明者是宿主外壳 `ui-settings-general`（它的 `children` 表声明 `settings.launcher`）⇒ 注册必须写在 `ctx.slots.inject('settings.launcher', …)` 回调里。
+- **`settings.section` 是设置导航页的分区条目**（`0.2.2-rc.3` 起取代已删除的 `settings.plugins.tab`）：条目字段 `{ id, order?, label?: SlotLabel, priority? }`，由 `settings.section.view` Factory 渲染，owner props 带 `close()`。`SlotLabel = string | (() => string)`，`label` 每次渲染求值。设置页上 `close()` 离开设置；插件详情页上 `close()` 回到上一视图。
+- **分区在插件详情页的抑制规则**：`ui-plugin-manager` 的 config-ledger 收 `settings.section` 条目（id / label / module），`PluginManagerPage` 只在「条目 `module` 等于注册包名，且该包没有注册自己的 `plugins.bundle.config` / `plugins.row.config`」时才在插件页显示该分区。本仓两处 config 都注册了，故插件页不重复显示、只在设置导航页出现。
+
+- 席位声明者是宿主外壳 `ui-settings-general`（它的 `children` 表声明 `settings.launcher`）⇒ 本仓所有席位注册都写在 `ctx.slots.inject(key, …)` 回调里（含 launcher 的 priority 遮蔽）。
 - **single 席位的遮蔽（shadowing）**：同一格可共存于不同 `priority`，**数字最小者渲染**（账本按 priority 升序稳定排序，渲染器取 `entriesOfSlot(key)[0]`）；同 priority 再注册才抛错。宿主账号包注册 launcher 时未设 priority（默认 0），本仓以 `priority: -1` 注册即遮蔽它。
 - `StoredEntry.registrant` 是运行时盖的**注册方 fiber 名**（`options.registrant ?? fiber.name`）⇒ 据此判「账本里有没有本插件之外的占位者」。`ctx.slots.entries(key)` 与 `ctx.slots.subscribe(key, fn)` 均为公开面。
 
@@ -37,7 +41,7 @@
 ## configForms：配置表单
 
 - `get<T>(entryId)` 只有 entryId 一个形参；查无 NS 不抛错（`status='unavailable'`，与 loading 可区分——本仓卡片依赖此差异）。decode 只存在于包内 `ConfigFormSpec`，不对外 ⇒ 本仓解码全在 `src/client/scope.ts` 的 `makeScope`。
-- `ConfigFormSnapshot<T>`：`status / value / base / user / revision / writable`（devDep 版本另有 `mode`，较新宿主已移除）。
+- `ConfigFormSnapshot<T>`：`status / value / base / user / revision / writable`（`0.3.0` 起宿主已无 `mode`，本仓本地快照同形）。
 - 写方法 `mutate` / `set` / `unset` 返回 **boolean**：被拒或跳过返回 false、**传输失败 reject**。写入实际路径 `this.ctx.remote.settings.mutate(ns, ops, revision)`；持久化模式 `isLoopback ? 'host' : 'memory'` ⇒ 非 loopback 下本仓所有保存返回 false（以 `writable === true` 才允许保存）。
 - **`mutate` 入参形态**：宿主签名写的 `SettingsPathOpView` 来自未装的 `@deepseek-ai/dsh-api-remotes/client`（`skipLibCheck` 下退化成 `any`），故不能用 `Parameters<>` 取形态；`src/client/scope.ts` 直接标成 `dsh-settings` 的 `/types` 子路径同名导出（两包各持一份同形声明）。
 
@@ -58,7 +62,8 @@
 ## uiSession：主视图会话与会话状态
 
 - `ctx.uiSession`（类 `UiSession`）：缺席则静默 PENDING（按钮按空闲显示）。`adapter.current.props.sessionId` 即**当前主视图会话**；子智能体被打开时 mainView 落到子会话上 ⇒ 主视图会话可以是子智能体。
-- `sessionStatus`：`Map<SessionId, { running; pendingInteraction; completionUnread }>`。宿主工作区会话行的状态判定（`ui-workspace/src/client/rows/Rows.tsx` 的 `sessionStatuses`，**未导出**）依次为 pendingInteraction → `warning`、running → `ongoing`、子智能体在跑 → `ongoing`、`completionUnread` → `done`、其余 `idle`；本仓本地复刻同一套判定，状态文案沿用 `ui-workspace/src/client/locales.ts` 的 `status.*` 键。
+- **会话状态是独立服务 `uiSession.sessionStatus`**（`0.3.0` 起从 `UiSession` 实例上摘下）：注册在 `@deepseek-ai/dsh-client-ui-session-status`（`status.ts` 的 `UiSessionStatus extends Service`，`super(ctx, 'uiSession.sessionStatus')`；`web-app/cordis.patch.yml` 默认带该行）。读法两选一：inject 名单写 `'uiSession.sessionStatus'` 后 `ctx.uiSession.sessionStatus`（cordis 的 tracked 服务代理按 `tracker.associate` 前缀解析点号子键），或直接在子 fiber 里 `child.get('uiSession.sessionStatus')`。快照 `ReadonlyMap<SessionId, { running; pendingInteraction; completionUnread; completionFailed }>`，靠 `getSnapshot()` + `subscribe(fn)` 读（`subscribe` 返回退订函数）。
+- 宿主工作区会话行的状态判定（`ui-workspace/src/client/rows/Rows.tsx` 的 `sessionStatuses`，**未导出**）依次为 pendingInteraction → `warning`、running → `ongoing`、子智能体在跑 → `ongoing`、`completionUnread` → `done`、其余 `idle`；本仓本地复刻同一套判定（`completionFailed` 本仓不消费），状态文案沿用 `ui-workspace/src/client/locales.ts` 的 `status.*` 键。服务缺席则子 fiber 静默 PENDING，按钮按空闲显示。
 - `completionUnread` 只给**非主视图**会话置（`isMain` = `retainedBy.mainView > 0`）。
 - 层级事实：`origin === 'subagent'` 才标记子智能体（**fork 子会话也带 `parentId` 但 origin 不是它**）；`parentId` 只到**直接父**（list 只透传 header 一层），父目录未物化时 retain 回退分支不写它 ⇒ 该窗口内按当前会话显示。工作区不渲染子智能体行 ⇒ 永显示主视图会话行。会话标题取 `byId[id].displayTitle`（持久化标题 → descriptor label → 会话 id）。
 - 子智能体目录投影 `subagentCatalog` 只在 `@deepseek-ai/dsh-subagent` 的类型面声明（该包会把 Node 侧 `ctx.sessions` 增补带进来），本仓按契约复制最小面。
